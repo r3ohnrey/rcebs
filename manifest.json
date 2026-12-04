@@ -1,7 +1,7 @@
 {
-  "name": "RCEBS — Electricity Billing System",
-  "short_name": "RCEBS",
-  "description": "Rodriguez Compound Electricity Billing System — Standalone Offline PWA",
+  "name": "Yojan Studio Billing System",
+  "short_name": "YSBS",
+  "description": "Yojan Studio Billing System — Simple Electricity & Water Billing",
   "start_url": "./app.html",
   "scope": "./",
   "display": "standalone",

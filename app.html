@@ -1,0 +1,4642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <!-- PWA Launch Guard: redirects plain browser visits to index.html, while allowing standalone PWA, WebView, ?web=1, and localhost directly -->
+  <script>
+    (function () {
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true || /; wv\)/.test(navigator.userAgent);
+      const isWebBypass = /[?&]web=1(?:&|$)/.test(location.search);
+      const isLocal = location.protocol === 'file:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+      if (!isStandalone && !isWebBypass && !isLocal) {
+        location.replace('./index.html');
+      }
+      // Instant theme paint before IndexedDB resolves (zero color flash)
+      try {
+        const hex = localStorage.getItem('rcebs_theme_color');
+        if (hex && /^#[0-9a-f]{6}$/i.test(hex)) {
+          const r = parseInt(hex.slice(1, 3), 16);
+          const g = parseInt(hex.slice(3, 5), 16);
+          const b = parseInt(hex.slice(5, 7), 16);
+          const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+          const root = document.documentElement.style;
+          root.setProperty('--accent', hex);
+          root.setProperty('--accent-rgb', `${r}, ${g}, ${b}`);
+          root.setProperty('--accent-ink', lum > 0.56 ? '#07080b' : '#ffffff');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#050608" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RCEBS" />
+  <title>RCEBS — Electricity Billing System</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" href="./icon-192_v2.png" />
+  <link rel="apple-touch-icon" href="./icon-192_v2.png" />
+  <script src="./version.js"></script>
+  <style>
+    :root {
+      --bg: #050608;
+      --glass: rgba(255, 255, 255, 0.055);
+      --glass-strong: rgba(255, 255, 255, 0.085);
+      --glass-inset: rgba(0, 0, 0, 0.28);
+      --glass-modal: rgba(14, 15, 20, 0.90);
+      --border: rgba(255, 255, 255, 0.11);
+      --border-soft: rgba(255, 255, 255, 0.07);
+      --border-strong: rgba(255, 255, 255, 0.18);
+      --specular: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+      --text: #f5f6f8;
+      --text-soft: rgba(255, 255, 255, 0.74);
+      --muted: rgba(255, 255, 255, 0.46);
+      --accent: #f5f6f8;
+      --accent-rgb: 245, 246, 248;
+      --accent-ink: #07080b;
+      --font: 'Poppins', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --r-lg: 16px;
+      --r-md: 12px;
+      --r-sm: 9px;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html { background: var(--bg); color-scheme: dark; }
+
+    body {
+      font-family: var(--font);
+      background: var(--bg) url('./rcebs_v1.jpg') center / cover fixed no-repeat;
+      color: var(--text);
+      min-height: 100dvh;
+      line-height: 1.4;
+      overflow-x: hidden;
+      position: relative;
+      padding: max(10px, env(safe-area-inset-top, 10px)) 10px calc(82px + env(safe-area-inset-bottom, 0px)) 10px;
+    }
+
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: rgba(4, 5, 8, 0.78);
+      z-index: 0;
+      pointer-events: none;
+    }
+
+    .app-shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    .num { font-variant-numeric: tabular-nums; }
+    .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+    .accent-txt { color: var(--accent); }
+    .soft-txt { color: var(--text-soft); }
+    .muted-txt { color: var(--muted); }
+    .truncate { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Sections */
+    .app-section { display: none; animation: fadeIn 0.2s ease-out; }
+    .app-section.active { display: flex; flex-direction: column; gap: 9px; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Compact Glassmorphism Cards */
+    .glass {
+      background: var(--glass);
+      backdrop-filter: blur(18px) saturate(135%);
+      -webkit-backdrop-filter: blur(18px) saturate(135%);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      box-shadow: var(--specular), 0 10px 30px rgba(0, 0, 0, 0.32);
+      padding: 12px;
+    }
+    .glass-tight { padding: 10px 11px; }
+    .card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 9px;
+    }
+    .card-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+      color: var(--text);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .card-title svg { width: 14px; height: 14px; color: var(--text-soft); flex-shrink: 0; }
+    .card-sub { font-size: 0.67rem; color: var(--muted); }
+
+    /* Grids */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .grid-cards { display: grid; grid-template-columns: 1fr; gap: 9px; }
+    .grid-settings { display: grid; grid-template-columns: 1fr; gap: 9px; }
+    .grid-charts-2-1 { display: grid; grid-template-columns: 1fr; gap: 9px; }
+
+    @media (min-width: 660px) {
+      body { padding-left: 18px; padding-right: 18px; }
+      .grid-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .grid-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .grid-settings { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (min-width: 880px) {
+      .grid-charts-2-1 { grid-template-columns: 1.6fr 1fr; }
+    }
+
+    /* Compact KPI Tiles (Single-Color Monochrome + 1 Accent) */
+    .kpi {
+      background: var(--glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      box-shadow: var(--specular);
+      padding: 9px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .kpi-accent {
+      border-color: var(--border-strong);
+      background: var(--glass-strong);
+    }
+    .kpi-lbl {
+      font-size: 0.59rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      color: var(--muted);
+    }
+    .kpi-val {
+      font-size: 1.08rem;
+      font-weight: 800;
+      line-height: 1.15;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .kpi-sub { font-size: 0.62rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Compact Inputs */
+    .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+    .field label {
+      font-size: 0.59rem;
+      font-weight: 600;
+      color: var(--muted);
+      letter-spacing: 0.45px;
+      text-transform: uppercase;
+    }
+    .inp, .sel {
+      width: 100%;
+      height: 34px;
+      border-radius: var(--r-sm);
+      border: 1px solid var(--border);
+      background: var(--glass-inset);
+      color: var(--text);
+      padding: 0 10px;
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 500;
+      outline: none;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .inp:focus, .sel:focus {
+      border-color: rgba(var(--accent-rgb), 0.7);
+      background: rgba(0, 0, 0, 0.42);
+    }
+    .inp::placeholder { color: rgba(255, 255, 255, 0.30); }
+    .sel option { background: #101218; color: var(--text); }
+
+    .form-grid-reading {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 7px;
+    }
+    .form-grid-reading .span-2 { grid-column: 1 / -1; }
+    @media (min-width: 720px) {
+      .form-grid-reading { grid-template-columns: 1.2fr 1.1fr 0.85fr 0.85fr 1fr; }
+      .form-grid-reading .span-2 { grid-column: auto; }
+    }
+
+    /* Compact Single-Color Buttons */
+    .btn {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 0.73rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      white-space: nowrap;
+      text-decoration: none;
+      transition: transform 0.1s ease, opacity 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .btn:active { transform: scale(0.97); }
+    .btn:disabled { opacity: 0.45; pointer-events: none; }
+    .btn svg { width: 14px; height: 14px; flex-shrink: 0; }
+    .btn-sm { height: 29px; padding: 0 10px; font-size: 0.69rem; border-radius: 8px; }
+    .btn-xs { height: 26px; padding: 0 8px; font-size: 0.65rem; border-radius: 7px; }
+    .btn-icon { width: 29px; height: 29px; padding: 0; border-radius: 8px; flex-shrink: 0; }
+
+    .btn-accent { background: var(--accent); color: var(--accent-ink); }
+    .btn-accent:hover { opacity: 0.92; }
+    .btn-accent-soft {
+      background: rgba(var(--accent-rgb), 0.15);
+      border-color: rgba(var(--accent-rgb), 0.42);
+      color: var(--accent);
+    }
+    .btn-accent-soft:hover { background: rgba(var(--accent-rgb), 0.24); }
+    .btn-glass {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: var(--border);
+      color: var(--text-soft);
+    }
+    .btn-glass:hover { border-color: rgba(var(--accent-rgb), 0.48); color: var(--text); }
+
+    /* Single-Color Monochrome + Accent Pills */
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.59rem;
+      font-weight: 700;
+      letter-spacing: 0.55px;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .pill-paid {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-soft);
+      border: 1px solid var(--border);
+    }
+    .pill-pending {
+      background: rgba(255, 255, 255, 0.13);
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+    }
+    .pill-overdue {
+      background: #ffffff;
+      color: #07080b;
+      border: 1px solid #ffffff;
+    }
+    .pill-muted {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--muted);
+      border: 1px solid var(--border-soft);
+    }
+
+    /* Top Control Strip (Zero Header) */
+    .ctrl-strip {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 7px;
+    }
+    .ctrl-left, .ctrl-right {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .month-pill-select {
+      height: 32px;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--glass);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: var(--text);
+      padding: 0 12px;
+      font-family: inherit;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      outline: none;
+    }
+    .month-pill-select option { background: #101218; color: var(--text); }
+
+    /* OEDC Main Meter Form */
+    .oedc-form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 7px;
+      align-items: end;
+    }
+    @media (max-width: 500px) {
+      .oedc-form-grid { grid-template-columns: 1fr 1fr; }
+      .oedc-form-grid .oedc-save-btn { grid-column: 1 / -1; width: 100%; }
+    }
+    .peso-wrap { position: relative; }
+    .peso-wrap span {
+      position: absolute;
+      left: 9px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 700;
+      pointer-events: none;
+    }
+    .peso-wrap .inp { padding-left: 22px; font-weight: 700; }
+
+    .oedc-meta-strip {
+      margin-top: 7px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 9px;
+      border-radius: 9px;
+      background: var(--glass-inset);
+      border: 1px solid var(--border-soft);
+      font-size: 0.69rem;
+      color: var(--text-soft);
+    }
+
+    /* Live Reading Preview */
+    .live-preview {
+      margin-top: 8px;
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: var(--glass-inset);
+      border: 1px solid var(--border-strong);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.72rem;
+    }
+    .live-preview.hidden { display: none; }
+
+    /* Compact Billing Cards */
+    .bill-card {
+      background: var(--glass);
+      backdrop-filter: blur(18px) saturate(135%);
+      -webkit-backdrop-filter: blur(18px) saturate(135%);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      box-shadow: var(--specular), 0 10px 28px rgba(0, 0, 0, 0.30);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .bill-card.main-house-card {
+      border-color: var(--border-strong);
+      background: var(--glass-strong);
+    }
+    .bill-card.unbilled {
+      border-style: dashed;
+      border-color: rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.025);
+    }
+    .bill-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .bill-name { font-size: 0.98rem; font-weight: 700; color: var(--text); }
+
+    /* Receipt-Style 2x2 Meter Grid (Clean Neutral Cards) */
+    .meter-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .meter-grid.cols-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .meter-cell {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border-soft);
+      border-radius: 11px;
+      padding: 9px 11px;
+      min-width: 0;
+    }
+    .meter-cell.hl {
+      background: rgba(255, 255, 255, 0.05);
+      border-color: var(--border-soft);
+    }
+    .meter-lbl { font-size: 0.60rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); }
+    .meter-val { font-size: 1.08rem; font-weight: 800; color: var(--text); margin-top: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .meter-val small { font-size: 0.68rem; font-weight: 600; color: var(--muted); margin-left: 2px; }
+
+    .elec-block {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1.5px solid rgba(var(--accent-rgb), 0.55);
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .elec-head-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .amount-lbl { font-size: 0.60rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: var(--text-soft); }
+    .amount-val { font-size: 1.44rem; font-weight: 800; color: var(--accent); line-height: 1.08; font-variant-numeric: tabular-nums; }
+
+    /* Single-Color Subic Water Block */
+    .water-block {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .water-info { display: flex; flex-direction: column; gap: 1px; }
+    .water-lbl { color: var(--text-soft); font-size: 0.60rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.7px; display: inline-flex; align-items: center; gap: 4px; }
+    .water-lbl svg { width: 12px; height: 12px; color: var(--text-soft); }
+    .water-val { color: var(--text); font-size: 0.98rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+
+    .bill-footer {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: auto;
+    }
+
+    /* Household Cards (Pending / Overdue Ledger) */
+    .hh-card {
+      background: var(--glass);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border);
+      border-radius: var(--r-lg);
+      box-shadow: var(--specular);
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .hh-card.has-unpaid { border-color: var(--border-strong); }
+    .hh-top { display: flex; align-items: center; gap: 6px; }
+    .hh-name-inp {
+      flex: 1;
+      min-width: 0;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.94rem;
+      font-weight: 700;
+      padding: 3px 7px;
+      margin-left: -7px;
+      outline: none;
+    }
+    .hh-name-inp:focus { background: var(--glass-inset); border-color: rgba(var(--accent-rgb), 0.6); }
+    .hh-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 4px 10px;
+      font-size: 0.69rem;
+      color: var(--muted);
+    }
+    .hh-meta-row strong { color: var(--text-soft); }
+    .unpaid-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-soft);
+    }
+    .unpaid-item {
+      background: var(--glass-inset);
+      border: 1px solid var(--border-soft);
+      border-radius: 10px;
+      padding: 7px 9px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 7px;
+    }
+    .unpaid-item.overdue { border-color: rgba(255, 255, 255, 0.28); }
+    .settled-line {
+      padding: 7px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.045);
+      border: 1px solid var(--border-soft);
+      color: var(--text-soft);
+      font-size: 0.7rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .settled-line svg { width: 13px; height: 13px; color: var(--text-soft); }
+
+    /* Analytics Full-Width Switcher (100% width on mobile & desktop) */
+    .seg-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      width: 100%;
+      background: var(--glass);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 4px;
+      gap: 4px;
+    }
+    .seg-btn {
+      width: 100%;
+      height: 34px;
+      border: none;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+    .seg-btn.active {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .an-sub-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 2px;
+    }
+
+    .hh-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .hh-pill {
+      height: 30px;
+      padding: 0 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--glass);
+      color: var(--text-soft);
+      font-family: inherit;
+      font-size: 0.72rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .hh-pill.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    /* Offline Canvas Charts (Monochrome + Single Theme) */
+    .chart-box { width: 100%; height: 205px; position: relative; }
+    .chart-box canvas { width: 100%; height: 100%; display: block; }
+    .chart-legend { display: flex; flex-wrap: wrap; gap: 8px 12px; margin-top: 7px; font-size: 0.66rem; color: var(--text-soft); }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-dot { width: 8px; height: 8px; border-radius: 2.5px; flex-shrink: 0; }
+
+    .share-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 9px; }
+    .share-row:last-child { margin-bottom: 0; }
+    .share-top { display: flex; justify-content: space-between; align-items: baseline; font-size: 0.73rem; gap: 8px; }
+    .share-track { width: 100%; height: 7px; border-radius: 999px; background: var(--glass-inset); overflow: hidden; }
+    .share-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+
+    /* Compact Tables */
+    .tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table.data-tbl { width: 100%; border-collapse: collapse; font-size: 0.73rem; }
+    table.data-tbl th {
+      text-align: left;
+      font-size: 0.60rem;
+      text-transform: uppercase;
+      letter-spacing: 0.65px;
+      color: var(--muted);
+      padding: 7px 6px;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    table.data-tbl td {
+      padding: 7px 6px;
+      border-bottom: 1px solid var(--border-soft);
+      color: var(--text-soft);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+    table.data-tbl tr:last-child td { border-bottom: none; }
+
+    /* Theme Color Swatches */
+    .swatch-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .swatch {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.15s ease;
+    }
+    .swatch:active { transform: scale(0.92); }
+    .swatch.active { border-color: #ffffff; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28); }
+    .color-picker-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px 3px 5px;
+      border-radius: 9px;
+      background: var(--glass-inset);
+      border: 1px solid var(--border);
+      font-size: 0.69rem;
+      color: var(--text-soft);
+      cursor: pointer;
+    }
+    .color-picker-wrap input[type="color"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 22px;
+      height: 22px;
+      border: none;
+      background: none;
+      cursor: pointer;
+      padding: 0;
+    }
+    .color-picker-wrap input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+    .color-picker-wrap input[type="color"]::-webkit-color-swatch { border-radius: 5px; border: 1px solid rgba(255,255,255,0.25); }
+
+    /* Settings Info */
+    .info-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--border-soft); }
+    .info-row:last-child { border-bottom: none; }
+    .dev-avatar { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; border: 1.5px solid rgba(var(--accent-rgb), 0.6); flex-shrink: 0; }
+    .info-ic {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: var(--glass-inset);
+      border: 1px solid var(--border-soft);
+      display: grid;
+      place-items: center;
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+    .info-ic svg { width: 15px; height: 15px; }
+    .info-lbl { font-size: 0.59rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.65px; font-weight: 700; }
+    .info-val { font-size: 0.80rem; font-weight: 600; color: var(--text); }
+
+    .status-box {
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--glass-inset);
+      border: 1px solid var(--border-soft);
+      font-size: 0.71rem;
+      color: var(--text-soft);
+      line-height: 1.48;
+    }
+
+    /* ==================== 4-TAB FLOATING GLASS BOTTOM DOCK ==================== */
+    .bottom-dock {
+      position: fixed;
+      left: 50%;
+      bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+      transform: translateX(-50%);
+      z-index: 900;
+      width: min(440px, calc(100vw - 20px));
+      background: rgba(14, 16, 22, 0.78);
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      border: 1px solid var(--border-strong);
+      border-radius: 18px;
+      padding: 4px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      box-shadow: var(--specular), 0 12px 34px rgba(0, 0, 0, 0.65);
+    }
+    .dock-btn {
+      position: relative;
+      height: 46px;
+      border: none;
+      border-radius: 13px;
+      background: transparent;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 0.62rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+    .dock-btn svg { width: 17px; height: 17px; }
+    .dock-btn.active {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+    .dock-badge {
+      position: absolute;
+      top: 4px;
+      right: calc(50% - 20px);
+      min-width: 16px;
+      height: 16px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: var(--accent-ink);
+      font-size: 0.55rem;
+      font-weight: 800;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      border: 1.5px solid #0e1016;
+    }
+    .dock-btn.active .dock-badge {
+      background: var(--accent-ink);
+      color: var(--accent);
+      border-color: var(--accent);
+    }
+    .dock-badge.show { display: inline-flex; }
+
+    /* Offline Glass Modals */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      z-index: 1500;
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-sheet {
+      width: 100%;
+      max-width: 420px;
+      max-height: 92dvh;
+      overflow-y: auto;
+      background: var(--glass-modal);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      padding: 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: var(--specular), 0 24px 64px rgba(0, 0, 0, 0.78);
+    }
+    .jpg-preview-box {
+      flex: 1;
+      min-height: 0;
+      overflow: auto;
+      border-radius: 12px;
+      background: #06070a;
+      border: 1px solid var(--border);
+    }
+    .jpg-preview-box img { width: 100%; height: auto; display: block; }
+
+    /* Offline Glass Toast */
+    .toast {
+      position: fixed;
+      top: max(12px, env(safe-area-inset-top, 12px));
+      left: 50%;
+      transform: translate(-50%, -12px);
+      z-index: 2000;
+      padding: 8px 15px;
+      border-radius: 999px;
+      background: rgba(16, 18, 24, 0.90);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(var(--accent-rgb), 0.50);
+      color: var(--text);
+      font-size: 0.73rem;
+      font-weight: 600;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      max-width: calc(100vw - 24px);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    .empty-box {
+      text-align: center;
+      padding: 28px 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .empty-box svg { width: 30px; height: 30px; color: var(--accent); opacity: 0.85; }
+  </style>
+</head>
+<body>
+
+<div class="app-shell">
+
+  <!-- ==================== 1. BILLING ==================== -->
+  <section id="sec-billing" class="app-section active">
+    <div class="ctrl-strip">
+      <div class="ctrl-left">
+        <select id="monthFilter" class="month-pill-select" aria-label="Select billing month" onchange="onMonthFilterChange()"></select>
+        <span class="pill pill-pending" id="rateBadge">₱13.50 / kWh</span>
+      </div>
+      <div class="ctrl-right">
+        <button type="button" class="btn btn-glass btn-sm" onclick="downloadAllMonthJpgs()" title="Download JPG receipt for every billed household this month">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          All JPGs
+        </button>
+      </div>
+    </div>
+
+    <!-- Compact KPI Strip -->
+    <div class="grid-4">
+      <div class="kpi">
+        <span class="kpi-lbl">Settled</span>
+        <span class="kpi-val" id="statPaid">0</span>
+        <span class="kpi-sub" id="statPaidSub">0 billed</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-lbl">Pending</span>
+        <span class="kpi-val" id="statPending">0</span>
+        <span class="kpi-sub" id="statPendingAmt">₱0.00 due</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-lbl">Submeters</span>
+        <span class="kpi-val" id="statSubTotal">₱0.00</span>
+        <span class="kpi-sub" id="statSubKwh">0 kWh</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-lbl">Collected</span>
+        <span class="kpi-val" id="statCollected">₱0.00</span>
+        <span class="kpi-sub" id="statWaterSub">Electricity</span>
+      </div>
+    </div>
+
+    <!-- Main OEDC Bill + Main OEDC kWh + Computed OEDC Rate (Display Only) -->
+    <div class="glass glass-tight">
+      <form id="mainBillForm" autocomplete="off">
+        <div class="card-head" style="margin-bottom:7px;">
+          <span class="card-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+            <span id="mainBillFormLabel">OEDC Main Meter Bill</span>
+          </span>
+          <span class="card-sub num" id="oedcQuickShare">Share: ₱0.00</span>
+        </div>
+        <div class="oedc-form-grid">
+          <div class="field">
+            <label for="oedcBillInput">OEDC Bill (₱)</label>
+            <div class="peso-wrap">
+              <span>₱</span>
+              <input type="number" step="0.01" min="0" id="oedcBillInput" class="inp num" placeholder="0.00" oninput="updateMainBillLiveHint()" />
+            </div>
+          </div>
+          <div class="field">
+            <label for="oedcKwhInput">Main OEDC kWh</label>
+            <input type="number" step="0.01" min="0" id="oedcKwhInput" class="inp num" placeholder="Optional kWh" oninput="updateMainBillLiveHint()" />
+          </div>
+          <button type="submit" class="btn btn-accent oedc-save-btn" style="padding:0 15px;">Save</button>
+        </div>
+        <div id="oedcComputedStrip" class="oedc-meta-strip" style="display:none;">
+          <span>Computed OEDC Rate (display only): <strong class="accent-txt num" id="oedcComputedRateTxt">—</strong></span>
+          <span class="muted-txt num" id="oedcOurUsageTxt"></span>
+        </div>
+      </form>
+    </div>
+
+    <!-- New / Edit Reading Card (Electricity OR Water OR Both) -->
+    <div class="glass glass-tight">
+      <form id="readingForm" autocomplete="off">
+        <input type="hidden" id="editRecordId" value="" />
+        <div class="card-head" style="margin-bottom:8px;">
+          <span class="card-title" id="readingFormTitle">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+            New Reading / Bill
+          </span>
+          <div style="display:flex; gap:5px;">
+            <button type="button" id="btnCancelEdit" class="btn btn-glass btn-sm" style="display:none;" onclick="cancelEditReading()">Cancel</button>
+            <button type="submit" class="btn btn-accent btn-sm">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+              Save
+            </button>
+          </div>
+        </div>
+
+        <div class="form-grid-reading">
+          <div class="field">
+            <label for="householdSelect">Household</label>
+            <select id="householdSelect" class="sel" onchange="loadLastReading()" required>
+              <option value="">Select...</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="billingMonthInput">Month</label>
+            <input type="month" id="billingMonthInput" class="inp" onchange="loadLastReading()" required />
+          </div>
+          <div class="field">
+            <label for="prevReadingInput">Prev (kWh)</label>
+            <input type="number" step="0.01" id="prevReadingInput" class="inp num" placeholder="Optional" oninput="updateLiveReadingPreview()" />
+          </div>
+          <div class="field">
+            <label for="presReadingInput">Pres (kWh)</label>
+            <input type="number" step="0.01" id="presReadingInput" class="inp num" placeholder="Optional" oninput="updateLiveReadingPreview()" />
+          </div>
+          <div class="field span-2">
+            <label for="waterBillInput">Subic Water (₱)</label>
+            <input type="number" step="0.01" min="0" id="waterBillInput" class="inp num" placeholder="Optional (can save alone)" oninput="updateLiveReadingPreview()" />
+          </div>
+        </div>
+
+        <div id="liveReadingPreview" class="live-preview hidden">
+          <span id="prevElecWrap">Usage: <strong class="accent-txt num" id="prevUsageTxt">0 kWh</strong> · Electricity: <strong class="num" id="prevAmtTxt">₱0.00</strong></span>
+          <span id="prevWaterWrap" style="display:none;">Subic Water: <strong class="accent-txt num" id="prevWaterTxt">₱0.00</strong></span>
+        </div>
+      </form>
+    </div>
+
+    <!-- Billing Cards Grid (Main House Card + Submeter Cards) -->
+    <div id="billingCardsGrid" class="grid-cards"></div>
+  </section>
+
+  <!-- ==================== 2. HOUSEHOLDS (PENDING / OVERDUE LEDGER) ==================== -->
+  <section id="sec-households" class="app-section">
+    <div class="grid-3">
+      <div class="kpi">
+        <span class="kpi-lbl">Households</span>
+        <span class="kpi-val" id="hhStatTotal">0</span>
+        <span class="kpi-sub">Submeters</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-lbl">With Unpaid</span>
+        <span class="kpi-val" id="hhStatWithUnpaid">0</span>
+        <span class="kpi-sub" id="hhStatUnpaidBills">0 unpaid</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-lbl">Total Unpaid</span>
+        <span class="kpi-val" id="hhStatUnpaidAmt">₱0.00</span>
+        <span class="kpi-sub" id="hhStatOverdueNote">All months</span>
+      </div>
+    </div>
+
+    <div class="glass glass-tight">
+      <form id="addHouseholdForm" style="display:flex; gap:7px; align-items:center;" autocomplete="off">
+        <input type="text" id="newHouseholdName" class="inp" placeholder="Add new household name..." required />
+        <button type="submit" class="btn btn-accent" style="padding:0 16px;">Add</button>
+      </form>
+    </div>
+
+    <div id="householdsList" class="grid-cards"></div>
+  </section>
+
+  <!-- ==================== 3. ANALYTICS (TOTALS + INDIVIDUAL INCL. MAIN HOUSE) ==================== -->
+  <section id="sec-analytics" class="app-section">
+    <!-- Full-Width All / Individual Switcher -->
+    <div class="seg-bar" role="tablist">
+      <button type="button" id="anTabAll" class="seg-btn active" onclick="setAnalyticsMode('all')">All (Totals)</button>
+      <button type="button" id="anTabIndiv" class="seg-btn" onclick="setAnalyticsMode('individual')">Individual</button>
+    </div>
+
+    <div class="an-sub-row">
+      <span class="card-sub" id="anModeLabel">Compound Totals</span>
+      <span class="pill pill-muted" id="anScopeBadge">All Months</span>
+    </div>
+
+    <!-- TOTALS PANEL -->
+    <div id="analyticsAllPanel" style="display:flex; flex-direction:column; gap:9px;">
+      <div class="grid-4" id="anAllKpis"></div>
+
+      <div class="grid-charts-2-1">
+        <div class="glass">
+          <div class="card-head">
+            <div>
+              <div class="card-title">OEDC vs. Submeters vs. Our Share</div>
+              <div class="card-sub">Monthly peso breakdown</div>
+            </div>
+          </div>
+          <div class="chart-box"><canvas id="chartMainBars"></canvas></div>
+          <div class="chart-legend" id="legendMainBars"></div>
+        </div>
+
+        <div class="glass">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Payment Collection</div>
+              <div class="card-sub">Settled vs. Pending (incl. Main)</div>
+            </div>
+          </div>
+          <div class="chart-box" style="height:190px;"><canvas id="chartStatusDonut"></canvas></div>
+          <div class="chart-legend" id="legendStatusDonut" style="justify-content:center;"></div>
+        </div>
+      </div>
+
+      <div class="grid-charts-2-1">
+        <div class="glass">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Consumption Trend (kWh)</div>
+              <div class="card-sub">Submeters + Main House usage</div>
+            </div>
+          </div>
+          <div class="chart-box"><canvas id="chartHouseholdLines"></canvas></div>
+          <div class="chart-legend" id="legendHouseholdLines"></div>
+        </div>
+
+        <div class="glass">
+          <div class="card-head">
+            <div>
+              <div class="card-title">Usage &amp; Bill Share</div>
+              <div class="card-sub">Lifetime electricity share</div>
+            </div>
+          </div>
+          <div id="anHouseholdShares"></div>
+        </div>
+      </div>
+
+      <div class="glass">
+        <div class="card-head"><div class="card-title">Monthly Compound Summary</div></div>
+        <div class="tbl-wrap" style="max-height:300px; overflow-y:auto;">
+          <table class="data-tbl">
+            <thead>
+              <tr>
+                <th>Month</th>
+                <th>OEDC Bill</th>
+                <th>OEDC Rate</th>
+                <th>Submeters</th>
+                <th>Our Share</th>
+                <th>Water</th>
+                <th>Sub Paid</th>
+              </tr>
+            </thead>
+            <tbody id="anAllTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- INDIVIDUAL PANEL (MAIN HOUSE + ALL SUBMETERS) -->
+    <div id="analyticsIndivPanel" style="display:none; flex-direction:column; gap:9px;">
+      <div class="hh-pills" id="anIndivPills"></div>
+      <div class="grid-4" id="anIndivKpis"></div>
+
+      <div class="grid-cards">
+        <div class="glass">
+          <div class="card-head">
+            <div>
+              <div class="card-title" id="anIndivUsageTitle">Monthly Usage (kWh)</div>
+              <div class="card-sub">Dashed line shows personal average</div>
+            </div>
+          </div>
+          <div class="chart-box"><canvas id="chartIndivUsage"></canvas></div>
+        </div>
+
+        <div class="glass">
+          <div class="card-head">
+            <div>
+              <div class="card-title" id="anIndivBillTitle">Monthly Electricity Bill (₱)</div>
+              <div class="card-sub">Accent = Paid · Frosted = Pending</div>
+            </div>
+          </div>
+          <div class="chart-box"><canvas id="chartIndivBills"></canvas></div>
+        </div>
+      </div>
+
+      <div class="glass">
+        <div class="card-head"><div class="card-title" id="anIndivHistTitle">Billing History</div></div>
+        <div class="tbl-wrap" style="max-height:320px; overflow-y:auto;">
+          <table class="data-tbl">
+            <thead id="anIndivTableHead"></thead>
+            <tbody id="anIndivTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 4. SETTINGS ==================== -->
+  <section id="sec-settings" class="app-section">
+    <div class="grid-settings">
+      <!-- Single Theme Color -->
+      <div class="glass">
+        <div class="card-head">
+          <div>
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="10.5" r="2.5"/><circle cx="8.5" cy="7.5" r="2.5"/><circle cx="6.5" cy="12.5" r="2.5"/><path d="M12 22c5.52 0 10-4.48 10-10S17.52 2 12 2 2 6.48 2 12c0 3.31 2.69 6 6 6h1.5a1.5 1.5 0 0 1 0 3H12z"/></svg>
+              Theme Color
+            </div>
+            <div class="card-sub">Single accent across UI, charts, and JPG receipts</div>
+          </div>
+          <button type="button" class="btn btn-glass btn-xs" onclick="setThemeColor('#f5f6f8', true)">Reset</button>
+        </div>
+        <div class="swatch-row" id="themeSwatches">
+          <button type="button" class="swatch" data-color="#f5f6f8" style="background:#f5f6f8;" title="Monochrome White"></button>
+          <button type="button" class="swatch" data-color="#3b82f6" style="background:#3b82f6;" title="Blue"></button>
+          <button type="button" class="swatch" data-color="#60a5fa" style="background:#60a5fa;" title="Soft Blue"></button>
+          <button type="button" class="swatch" data-color="#f5a623" style="background:#f5a623;" title="Amber"></button>
+          <button type="button" class="swatch" data-color="#10b981" style="background:#10b981;" title="Emerald"></button>
+          <button type="button" class="swatch" data-color="#94a3b8" style="background:#94a3b8;" title="Slate Gray"></button>
+          <label class="color-picker-wrap" title="Pick custom color">
+            <input type="color" id="customThemeColor" value="#f5f6f8" />
+            <span>Custom</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Main House Name + Manual Submeter Electricity Rate -->
+      <div class="glass">
+        <div class="card-head">
+          <div>
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+              Main House &amp; Submeter Rate
+            </div>
+            <div class="card-sub">Submeters always use the manual rate set here</div>
+          </div>
+        </div>
+        <form id="rateForm" style="display:flex; flex-direction:column; gap:8px;">
+          <div class="field">
+            <label for="mainHouseNameInput">Main Meter House Name</label>
+            <input type="text" id="mainHouseNameInput" class="inp" placeholder="e.g. Main House" required />
+          </div>
+          <div style="display:flex; gap:7px; align-items:flex-end;">
+            <div class="field" style="flex:1;">
+              <label for="kwphFareInput">Submeter Rate (₱ / kWh)</label>
+              <input type="number" step="0.01" min="0" id="kwphFareInput" class="inp num" required />
+            </div>
+            <button type="submit" class="btn btn-accent" style="padding:0 16px;">Save</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- Backup & Restore -->
+      <div class="glass">
+        <div class="card-head">
+          <div>
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>
+              Backup &amp; Restore
+            </div>
+            <div class="card-sub">Local IndexedDB storage · TXT backup &amp; SQL restore</div>
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:9px;">
+          <button type="button" class="btn btn-accent btn-sm" onclick="exportBackupTxt()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            Backup (.txt)
+          </button>
+          <button type="button" class="btn btn-glass btn-sm" onclick="document.getElementById('restoreFileInput').click()">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            Restore (.txt / .sql)
+          </button>
+          <button type="button" class="btn btn-glass btn-sm" style="margin-left:auto;" onclick="confirmClearAllData()">Reset Data</button>
+        </div>
+        <input type="file" id="restoreFileInput" accept=".txt,.sql,.json,text/plain,application/sql" style="display:none;" />
+        <div id="storageStatsBox" class="status-box">Checking local IndexedDB storage...</div>
+      </div>
+
+      <!-- Offline & PWA Updates -->
+      <div class="glass">
+        <div class="card-head">
+          <div>
+            <div class="card-title">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Offline &amp; Updates
+            </div>
+            <div class="card-sub">Version <strong id="settingsAppVer" style="color:var(--text);">v2.3.0</strong></div>
+          </div>
+          <span class="pill pill-paid" id="netStatusPill">Online</span>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+          <button type="button" id="btnCheckUpdate" class="btn btn-accent btn-sm" onclick="checkAndUpdateApp()">Check &amp; Update App</button>
+          <a href="./index.html" class="btn btn-glass btn-sm">Install Page</a>
+        </div>
+        <div id="settingsUpdateStatus" class="status-box">100% offline engine — storage, charts, backup, and JPG receipts work without internet.</div>
+      </div>
+
+      <!-- About RCEBS -->
+      <div class="glass" style="grid-column: 1 / -1;">
+        <div class="card-head"><div class="card-title">About RCEBS</div></div>
+        <div class="grid-settings">
+          <div>
+            <div class="info-row">
+              <img src="./johnrey_v3.png" alt="Johnrey Rodriguez" class="dev-avatar" onerror="this.style.display='none'" />
+              <div>
+                <div class="info-lbl">Developer</div>
+                <div class="info-val">Johnrey Rodriguez</div>
+              </div>
+            </div>
+            <div class="info-row">
+              <div class="info-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div>
+              <div>
+                <div class="info-lbl">Created For</div>
+                <div class="info-val">Rodriguez Compound Residents</div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <div class="info-row">
+              <div class="info-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg></div>
+              <div>
+                <div class="info-lbl">Utility Providers</div>
+                <div class="info-val">OEDC &amp; Subic Water</div>
+              </div>
+            </div>
+            <div class="info-row">
+              <div class="info-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+              <div>
+                <div class="info-lbl">Storage</div>
+                <div class="info-val">Standalone Offline PWA · IndexedDB</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- ==================== 4-TAB FLOATING GLASS DOCK (ZERO TOP HEADER) ==================== -->
+<nav class="bottom-dock" aria-label="App Navigation">
+  <button type="button" class="dock-btn active" data-sec="billing" onclick="showSection('billing')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>
+    <span>Billing</span>
+  </button>
+  <button type="button" class="dock-btn" data-sec="households" onclick="showSection('households')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+    <span>Households</span>
+    <span class="dock-badge" id="dockUnpaidBadge">0</span>
+  </button>
+  <button type="button" class="dock-btn" data-sec="analytics" onclick="showSection('analytics')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+    <span>Analytics</span>
+  </button>
+  <button type="button" class="dock-btn" data-sec="settings" onclick="showSection('settings')">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <span>Settings</span>
+  </button>
+</nav>
+
+<!-- ==================== JPG RECEIPT PREVIEW MODAL ==================== -->
+<div id="jpgModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-sheet">
+    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+      <span class="card-title truncate" id="jpgModalTitle">JPG Receipt</span>
+      <button type="button" class="btn btn-glass btn-icon" onclick="closeJpgModal()" aria-label="Close">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+    <div class="jpg-preview-box">
+      <img id="jpgPreviewImg" alt="Household Billing Receipt" />
+    </div>
+    <div style="display:flex; gap:7px;">
+      <button type="button" id="btnDownloadJpg" class="btn btn-accent" style="flex:1;">Download JPG</button>
+      <button type="button" id="btnShareJpg" class="btn btn-glass">Share</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== OFFLINE CONFIRM / INFO MODAL ==================== -->
+<div id="confirmModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-sheet" style="max-width:360px;">
+    <div class="card-title" id="confirmTitle">Confirm</div>
+    <div id="confirmBody" style="font-size:0.78rem; color:var(--text-soft); line-height:1.5;"></div>
+    <div style="display:flex; gap:7px; justify-content:flex-end; margin-top:4px;">
+      <button type="button" id="confirmCancelBtn" class="btn btn-glass btn-sm">Cancel</button>
+      <button type="button" id="confirmOkBtn" class="btn btn-accent btn-sm">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== EDIT MAIN HOUSE NAME MODAL ==================== -->
+<div id="editMainNameModal" class="modal-backdrop" role="dialog" aria-modal="true">
+  <div class="modal-sheet" style="max-width:360px;">
+    <div class="card-title">Edit Main House Name</div>
+    <form id="editMainNameForm" style="display:flex; flex-direction:column; gap:10px;" autocomplete="off">
+      <div class="field">
+        <label for="modalMainHouseInput">Main Meter House Name</label>
+        <input type="text" id="modalMainHouseInput" class="inp" placeholder="e.g. Main House" required />
+      </div>
+      <div style="display:flex; gap:7px; justify-content:flex-end;">
+        <button type="button" class="btn btn-glass btn-sm" onclick="closeEditMainNameModal()">Cancel</button>
+        <button type="submit" class="btn btn-accent btn-sm">Save Name</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ==================== OFFLINE TOAST ==================== -->
+<div id="toast" class="toast"></div>
+
+<script>
+// =========================================================================
+// RCEBS OFFLINE STANDALONE PWA v2.3 — COMPACT SINGLE-COLOR GLASSMORPHISM
+// =========================================================================
+
+const DB_NAME = 'rcebs_pwa_db';
+const DB_VERSION = 1;
+
+let db = null;
+let state = {
+  households: [],
+  billingRecords: [],
+  mainBills: {},          // { 'YYYY-MM': { billing_month, amount, main_kwh, status } }
+  kwphFare: 13.50,
+  themeColor: '#f5f6f8',
+  mainHouseName: 'Main House',
+  selectedMonth: getCurrentMonthStr(),
+  analyticsMode: 'all',
+  analyticsTarget: 'main'
+};
+
+let currentJpgBlob = null;
+let currentJpgFilename = 'rcebs-receipt.jpg';
+let toastTimer = null;
+let bgImageCache = null;
+
+// Preload rcebs_v1.jpg for offline glassmorphism receipt generation
+(function preloadBgImg() {
+  const img = new Image();
+  img.onload = () => { bgImageCache = img; };
+  img.src = './rcebs_v1.jpg';
+})();
+
+const ICONS = {
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+  undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
+  img: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+  water: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>',
+  save: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>'
+};
+
+// ── Utilities ──────────────────────────────────────────────────────────────
+function getCurrentMonthStr() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+}
+
+function getPrevMonthStr(ym) {
+  const p = String(ym || '').split('-');
+  if (p.length !== 2) return '';
+  let y = parseInt(p[0], 10);
+  let m = parseInt(p[1], 10) - 1;
+  if (m === 0) { m = 12; y -= 1; }
+  return y + '-' + String(m).padStart(2, '0');
+}
+
+function formatMonthLong(ym) {
+  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || '—';
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
+function formatMonthShort(ym) {
+  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || '—';
+  const [y, m] = ym.split('-').map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+}
+
+function formatMonthTiny(ym) {
+  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return ym || '';
+  const [y, m] = ym.split('-').map(Number);
+  const mon = new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'short' });
+  return `${mon} '${String(y).slice(-2)}`;
+}
+
+function fmtMoney(n) {
+  const v = Number(n) || 0;
+  return '₱' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function fmtReading(n) {
+  const v = Number(n) || 0;
+  return Number.isInteger(v) ? String(v) : v.toFixed(2);
+}
+
+function escHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function sanitizeFilePart(s) {
+  return String(s || 'household').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'household';
+}
+
+function nowTimestamp() {
+  const d = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+}
+
+function hexToRgb(hex) {
+  const h = /^#[0-9a-f]{6}$/i.test(hex) ? hex : '#f5a623';
+  return {
+    r: parseInt(h.slice(1, 3), 16),
+    g: parseInt(h.slice(3, 5), 16),
+    b: parseInt(h.slice(5, 7), 16)
+  };
+}
+
+function accentRgba(alpha) {
+  const { r, g, b } = hexToRgb(state.themeColor);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function recordHasElectricity(r) {
+  if (!r) return false;
+  if (r.has_electricity === false) return false;
+  if (r.has_electricity === true) return true;
+  return (Number(r.present_reading) > 0 || Number(r.previous_reading) > 0 || Number(r.kwph_consumption) > 0 || Number(r.amount_payable) > 0);
+}
+
+function recordHasWater(r) {
+  return !!(r && Number(r.water_bill) > 0);
+}
+
+function isElecPaid(r) {
+  return !recordHasElectricity(r) || r.status === 'paid';
+}
+
+function isWaterPaid(r) {
+  return !recordHasWater(r) || r.water_status === 'paid';
+}
+
+function isRecordFullyPaid(r) {
+  if (!r) return false;
+  if (!recordHasElectricity(r) && !recordHasWater(r)) return false;
+  return isElecPaid(r) && isWaterPaid(r);
+}
+
+function getMainBillRecord(month) {
+  const raw = state.mainBills[month];
+  if (!raw) return { billing_month: month, amount: 0, main_kwh: 0, status: 'pending' };
+  if (typeof raw === 'number') return { billing_month: month, amount: raw, main_kwh: 0, status: 'pending' };
+  return {
+    billing_month: month,
+    amount: Math.max(0, Number(raw.amount) || 0),
+    main_kwh: Math.max(0, Number(raw.main_kwh) || 0),
+    status: raw.status === 'paid' ? 'paid' : 'pending'
+  };
+}
+
+function getMainHouseMonthSummary(month) {
+  const mb = getMainBillRecord(month);
+  const subRecs = state.billingRecords.filter((r) => r.billing_month === month && recordHasElectricity(r));
+  const subElecTotal = subRecs.reduce((s, r) => s + (Number(r.amount_payable) || 0), 0);
+  const subKwhTotal = subRecs.reduce((s, r) => s + (Number(r.kwph_consumption) || 0), 0);
+  const hasMain = mb.amount > 0 || mb.main_kwh > 0;
+  const ourPayable = mb.amount > 0 ? Math.max(0, Number((mb.amount - subElecTotal).toFixed(2))) : 0;
+  const ourKwh = mb.main_kwh > 0 ? Math.max(0, Number((mb.main_kwh - subKwhTotal).toFixed(2))) : 0;
+  // Computed OEDC effective rate (display only; submeters use settings kwphFare)
+  const computedRate = (mb.amount > 0 && mb.main_kwh > 0) ? (mb.amount / mb.main_kwh) : 0;
+  return {
+    billing_month: month,
+    hasMain,
+    mainAmount: mb.amount,
+    mainKwh: mb.main_kwh,
+    computedRate,
+    subElecTotal,
+    subKwhTotal,
+    ourPayable,
+    ourKwh,
+    status: mb.status
+  };
+}
+
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2300);
+}
+
+function openConfirm({ title, bodyHtml, okText = 'Confirm', hideCancel = false }) {
+  return new Promise((resolve) => {
+    const bg = document.getElementById('confirmModal');
+    document.getElementById('confirmTitle').textContent = title || 'Confirm';
+    document.getElementById('confirmBody').innerHTML = bodyHtml || '';
+    const okBtn = document.getElementById('confirmOkBtn');
+    const cancelBtn = document.getElementById('confirmCancelBtn');
+
+    okBtn.textContent = okText;
+    cancelBtn.style.display = hideCancel ? 'none' : 'inline-flex';
+
+    const cleanup = (val) => {
+      bg.classList.remove('open');
+      okBtn.onclick = null;
+      cancelBtn.onclick = null;
+      bg.onclick = null;
+      resolve(val);
+    };
+    okBtn.onclick = () => cleanup(true);
+    cancelBtn.onclick = () => cleanup(false);
+    bg.onclick = (e) => { if (e.target === bg) cleanup(false); };
+    bg.classList.add('open');
+  });
+}
+
+function markDataModified() {
+  try { localStorage.setItem('rcebs_last_modified', String(Date.now())); } catch (e) {}
+}
+
+// ── Theme Color System (Single Unified Accent) ─────────────────────────────
+async function setThemeColor(hex, persist = false) {
+  if (!hex || !/^#[0-9a-f]{6}$/i.test(hex)) hex = '#f5f6f8';
+  state.themeColor = hex;
+  const { r, g, b } = hexToRgb(hex);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  const root = document.documentElement.style;
+  root.setProperty('--accent', hex);
+  root.setProperty('--accent-rgb', `${r}, ${g}, ${b}`);
+  root.setProperty('--accent-ink', lum > 0.56 ? '#07080b' : '#ffffff');
+
+  try { localStorage.setItem('rcebs_theme_color', hex); } catch (e) {}
+
+  const picker = document.getElementById('customThemeColor');
+  if (picker) picker.value = hex;
+  document.querySelectorAll('#themeSwatches .swatch').forEach((s) => {
+    s.classList.toggle('active', s.dataset.color.toLowerCase() === hex.toLowerCase());
+  });
+
+  if (persist && db) {
+    await idbPut('system_settings', { setting_key: 'theme_color', setting_value: hex });
+    showToast('Theme color updated');
+  }
+  if (document.getElementById('sec-analytics').classList.contains('active')) renderAnalytics();
+}
+
+// ── IndexedDB Layer ────────────────────────────────────────────────────────
+function openDatabase() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = (e) => {
+      const idb = e.target.result;
+      if (!idb.objectStoreNames.contains('households')) {
+        idb.createObjectStore('households', { keyPath: 'id', autoIncrement: true });
+      }
+      if (!idb.objectStoreNames.contains('billing_records')) {
+        const br = idb.createObjectStore('billing_records', { keyPath: 'id', autoIncrement: true });
+        br.createIndex('billing_month', 'billing_month', { unique: false });
+        br.createIndex('household_id', 'household_id', { unique: false });
+        br.createIndex('household_month', ['household_id', 'billing_month'], { unique: true });
+      }
+      if (!idb.objectStoreNames.contains('main_bills')) {
+        idb.createObjectStore('main_bills', { keyPath: 'billing_month' });
+      }
+      if (!idb.objectStoreNames.contains('system_settings')) {
+        idb.createObjectStore('system_settings', { keyPath: 'setting_key' });
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbGetAll(store) {
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(store, 'readonly').objectStore(store).getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbPut(store, val) {
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(store, 'readwrite').objectStore(store).put(val);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbAdd(store, val) {
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(store, 'readwrite').objectStore(store).add(val);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbDelete(store, key) {
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(store, 'readwrite').objectStore(store).delete(key);
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbReplaceAll(payload) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(['households', 'billing_records', 'main_bills', 'system_settings'], 'readwrite');
+    tx.onerror = () => reject(tx.error);
+    tx.oncomplete = () => resolve();
+
+    const sH = tx.objectStore('households');
+    const sB = tx.objectStore('billing_records');
+    const sM = tx.objectStore('main_bills');
+    const sS = tx.objectStore('system_settings');
+
+    sH.clear(); sB.clear(); sM.clear(); sS.clear();
+
+    (payload.households || []).forEach((h) => {
+      const rec = {
+        household_name: String(h.household_name || '').trim(),
+        created_at: h.created_at || nowTimestamp()
+      };
+      if (h.id !== undefined && h.id !== null && Number(h.id) > 0) rec.id = Number(h.id);
+      if (rec.household_name) sH.put(rec);
+    });
+
+    const seenHM = new Map();
+    (payload.billing_records || []).forEach((r) => {
+      const hid = Number(r.household_id);
+      const bm = String(r.billing_month || '').trim();
+      if (!hid || !bm) return;
+      const prev = Number(r.previous_reading) || 0;
+      const pres = Number(r.present_reading) || 0;
+      const fare = Number(r.kwph_fare) || 13.5;
+      const cons = r.kwph_consumption !== undefined ? Number(r.kwph_consumption) : Math.max(0, pres - prev);
+      const amt = r.amount_payable !== undefined ? Number(r.amount_payable) : Number((cons * fare).toFixed(2));
+      const water = Math.max(0, Number(r.water_bill) || 0);
+      const hasElec = r.has_electricity !== undefined
+        ? Boolean(r.has_electricity)
+        : (pres > 0 || prev > 0 || cons > 0 || amt > 0);
+      const rec = {
+        household_id: hid,
+        billing_month: bm,
+        has_electricity: hasElec,
+        previous_reading: hasElec ? prev : 0,
+        present_reading: hasElec ? pres : 0,
+        kwph_consumption: hasElec ? cons : 0,
+        kwph_fare: hasElec ? fare : 0,
+        amount_payable: hasElec ? amt : 0,
+        status: (String(r.status || 'pending').toLowerCase() === 'paid') ? 'paid' : 'pending',
+        water_bill: water,
+        water_status: (String(r.water_status || 'pending').toLowerCase() === 'paid') ? 'paid' : 'pending',
+        created_at: r.created_at || nowTimestamp()
+      };
+      if (r.id !== undefined && r.id !== null && Number(r.id) > 0) rec.id = Number(r.id);
+      seenHM.set(hid + '|' + bm, rec);
+    });
+    seenHM.forEach((rec) => sB.put(rec));
+
+    (payload.main_bills || []).forEach((mb) => {
+      const bm = String(mb.billing_month || '').trim();
+      if (!bm) return;
+      sM.put({
+        billing_month: bm,
+        amount: Math.max(0, Number(mb.amount) || 0),
+        main_kwh: Math.max(0, Number(mb.main_kwh) || 0),
+        status: (String(mb.status || 'pending').toLowerCase() === 'paid') ? 'paid' : 'pending'
+      });
+    });
+
+    const settingsList = Array.isArray(payload.system_settings) ? payload.system_settings : [];
+    const seenKeys = new Set();
+    settingsList.forEach((st) => {
+      if (!st || !st.setting_key) return;
+      seenKeys.add(st.setting_key);
+      sS.put({ setting_key: String(st.setting_key), setting_value: String(st.setting_value) });
+    });
+    if (!seenKeys.has('kwph_fare')) sS.put({ setting_key: 'kwph_fare', setting_value: '13.5' });
+    if (!seenKeys.has('theme_color')) sS.put({ setting_key: 'theme_color', setting_value: state.themeColor || '#f5f6f8' });
+    if (!seenKeys.has('main_house_name')) sS.put({ setting_key: 'main_house_name', setting_value: state.mainHouseName || 'Main House' });
+  });
+}
+
+async function reloadState(preferredMonth) {
+  const [households, billingRecords, mainBillsArr, settingsArr] = await Promise.all([
+    idbGetAll('households'),
+    idbGetAll('billing_records'),
+    idbGetAll('main_bills'),
+    idbGetAll('system_settings')
+  ]);
+
+  state.households = households.sort((a, b) => a.household_name.localeCompare(b.household_name));
+  state.billingRecords = billingRecords.map((r) => ({
+    ...r,
+    has_electricity: recordHasElectricity(r),
+    water_bill: Math.max(0, Number(r.water_bill) || 0),
+    water_status: r.water_status === 'paid' ? 'paid' : 'pending',
+    status: r.status === 'paid' ? 'paid' : 'pending'
+  }));
+
+  state.mainBills = {};
+  mainBillsArr.forEach((mb) => {
+    if (!mb || !mb.billing_month) return;
+    state.mainBills[mb.billing_month] = {
+      billing_month: mb.billing_month,
+      amount: Math.max(0, Number(mb.amount) || 0),
+      main_kwh: Math.max(0, Number(mb.main_kwh) || 0),
+      status: mb.status === 'paid' ? 'paid' : 'pending'
+    };
+  });
+
+  const getSetting = (k) => {
+    const f = settingsArr.find((s) => s.setting_key === k);
+    return f ? f.setting_value : null;
+  };
+
+  const fareVal = getSetting('kwph_fare');
+  if (fareVal !== null) {
+    state.kwphFare = parseFloat(fareVal) || 13.50;
+  } else {
+    state.kwphFare = 13.50;
+    await idbPut('system_settings', { setting_key: 'kwph_fare', setting_value: '13.5' });
+  }
+
+  state.mainHouseName = (getSetting('main_house_name') || 'Main House').trim() || 'Main House';
+  const savedTheme = getSetting('theme_color') || localStorage.getItem('rcebs_theme_color') || '#f5f6f8';
+  await setThemeColor(savedTheme, false);
+
+  const months = getAvailableMonths();
+  if (preferredMonth && months.includes(preferredMonth)) {
+    state.selectedMonth = preferredMonth;
+  } else if (!months.includes(state.selectedMonth)) {
+    state.selectedMonth = months[0] || getCurrentMonthStr();
+  }
+
+  if (state.analyticsTarget !== 'main' && !state.households.some((h) => Number(h.id) === Number(state.analyticsTarget))) {
+    state.analyticsTarget = 'main';
+  }
+
+  renderAll();
+}
+
+function getAvailableMonths() {
+  const set = new Set();
+  state.billingRecords.forEach((r) => { if (r.billing_month) set.add(r.billing_month); });
+  Object.keys(state.mainBills).forEach((m) => { if (m) set.add(m); });
+  set.add(getCurrentMonthStr());
+  return Array.from(set).sort((a, b) => b.localeCompare(a));
+}
+
+function getHouseholdName(hid) {
+  const h = state.households.find((x) => Number(x.id) === Number(hid));
+  return h ? h.household_name : 'Unknown';
+}
+
+// ── Navigation (4 Dock Tabs) ───────────────────────────────────────────────
+function showSection(name) {
+  document.querySelectorAll('.app-section').forEach((s) => s.classList.remove('active'));
+  const el = document.getElementById('sec-' + name);
+  if (el) el.classList.add('active');
+  document.querySelectorAll('.bottom-dock .dock-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.sec === name);
+  });
+  if (name === 'analytics') requestAnimationFrame(() => renderAnalytics());
+  if (name === 'settings') updateStorageStats();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ── Render Orchestrator ────────────────────────────────────────────────────
+function renderAll() {
+  document.getElementById('rateBadge').textContent = `${fmtMoney(state.kwphFare)} / kWh`;
+  document.getElementById('kwphFareInput').value = state.kwphFare;
+  document.getElementById('mainHouseNameInput').value = state.mainHouseName;
+  document.getElementById('mainBillFormLabel').textContent = `${state.mainHouseName} · OEDC Main Bill`;
+
+  let totalUnpaidItems = 0;
+  state.billingRecords.forEach((r) => {
+    if (recordHasElectricity(r) && !isElecPaid(r)) totalUnpaidItems++;
+    if (recordHasWater(r) && !isWaterPaid(r)) totalUnpaidItems++;
+  });
+  const badge = document.getElementById('dockUnpaidBadge');
+  badge.textContent = totalUnpaidItems > 99 ? '99+' : String(totalUnpaidItems);
+  badge.classList.toggle('show', totalUnpaidItems > 0);
+
+  renderHouseholdSelect();
+  renderMonthFilter();
+  renderBillingView();
+  renderHouseholdsView();
+  updateStorageStats();
+
+  if (document.getElementById('sec-analytics').classList.contains('active')) {
+    renderAnalytics();
+  }
+}
+
+function renderHouseholdSelect() {
+  const sel = document.getElementById('householdSelect');
+  const prevVal = sel.value;
+  sel.innerHTML = '<option value="">Select Household...</option>' +
+    state.households.map((h) => `<option value="${h.id}">${escHtml(h.household_name)}</option>`).join('');
+  if (prevVal && state.households.some((h) => String(h.id) === String(prevVal))) {
+    sel.value = prevVal;
+  }
+}
+
+function renderMonthFilter() {
+  const sel = document.getElementById('monthFilter');
+  const months = getAvailableMonths();
+  sel.innerHTML = months.map((m) => `<option value="${m}">${formatMonthLong(m)}</option>`).join('');
+  sel.value = state.selectedMonth;
+}
+
+function onMonthFilterChange() {
+  state.selectedMonth = document.getElementById('monthFilter').value;
+  if (!document.getElementById('editRecordId').value) {
+    document.getElementById('billingMonthInput').value = state.selectedMonth;
+    loadLastReading();
+  }
+  renderBillingView();
+}
+
+// ── 1. BILLING RENDER & ACTIONS ────────────────────────────────────────────
+function renderBillingView() {
+  const m = state.selectedMonth;
+  const monthRecords = state.billingRecords
+    .filter((r) => r.billing_month === m)
+    .sort((a, b) => getHouseholdName(a.household_id).localeCompare(getHouseholdName(b.household_id)));
+
+  const elecRecs = monthRecords.filter(recordHasElectricity);
+  const waterRecs = monthRecords.filter(recordHasWater);
+  const mainSum = getMainHouseMonthSummary(m);
+
+  const paidCardsCount = monthRecords.filter(isRecordFullyPaid).length + (mainSum.hasMain && mainSum.status === 'paid' ? 1 : 0);
+  const pendingCardsCount = monthRecords.filter((r) => !isRecordFullyPaid(r)).length + (mainSum.hasMain && mainSum.status !== 'paid' ? 1 : 0);
+
+  const subElecTotal = mainSum.subElecTotal;
+  const subKwhTotal = mainSum.subKwhTotal;
+  const subElecCollected = elecRecs.filter(isElecPaid).reduce((s, r) => s + (Number(r.amount_payable) || 0), 0);
+  const subElecPending = elecRecs.filter((r) => !isElecPaid(r)).reduce((s, r) => s + (Number(r.amount_payable) || 0), 0);
+  const waterTotal = waterRecs.reduce((s, r) => s + (Number(r.water_bill) || 0), 0);
+  const waterPending = waterRecs.filter((r) => !isWaterPaid(r)).reduce((s, r) => s + (Number(r.water_bill) || 0), 0);
+
+  document.getElementById('statPaid').textContent = String(paidCardsCount);
+  document.getElementById('statPaidSub').textContent = `${monthRecords.length} sub${mainSum.hasMain ? ' + main' : ''}`;
+  document.getElementById('statPending').textContent = String(pendingCardsCount);
+  document.getElementById('statPendingAmt').textContent = `${fmtMoney(subElecPending + waterPending)} sub due`;
+  document.getElementById('statSubTotal').textContent = fmtMoney(subElecTotal);
+  document.getElementById('statSubKwh').textContent = `${fmtReading(subKwhTotal)} kWh`;
+  document.getElementById('statCollected').textContent = fmtMoney(subElecCollected);
+  document.getElementById('statWaterSub').textContent = waterTotal > 0 ? `+ ${fmtMoney(waterTotal)} Water` : 'Submeters paid';
+
+  document.getElementById('oedcBillInput').value = mainSum.mainAmount > 0 ? mainSum.mainAmount : '';
+  document.getElementById('oedcKwhInput').value = mainSum.mainKwh > 0 ? mainSum.mainKwh : '';
+  updateMainBillLiveHint();
+
+  const grid = document.getElementById('billingCardsGrid');
+  const billedHids = new Set(monthRecords.map((r) => Number(r.household_id)));
+  const unbilled = state.households.filter((h) => !billedHids.has(Number(h.id)));
+
+  // Pinned Main Meter ("Our House") Card
+  const mainPaid = mainSum.status === 'paid';
+  const mainCardHtml = `
+    <div class="bill-card main-house-card">
+      <div class="bill-top">
+        <div style="display:flex; align-items:center; gap:6px; min-width:0;">
+          <div class="bill-name truncate">${escHtml(state.mainHouseName)}</div>
+          <span class="pill pill-muted" style="padding:2px 7px; font-size:0.55rem;">Main</span>
+          <button type="button" class="btn btn-glass btn-icon" style="width:24px; height:24px; border-radius:7px;" onclick="openEditMainNameModal()" title="Edit Main House Name" aria-label="Edit Main House Name">
+            ${ICONS.edit}
+          </button>
+        </div>
+        ${mainSum.hasMain
+          ? `<span class="pill ${mainPaid ? 'pill-paid' : 'pill-pending'}">${mainPaid ? 'Paid' : 'Pending'}</span>`
+          : `<span class="pill pill-muted">No Bill</span>`}
+      </div>
+
+      ${mainSum.hasMain ? `
+      <div class="meter-grid">
+        <div class="meter-cell">
+          <div class="meter-lbl">OEDC Bill</div>
+          <div class="meter-val">${fmtMoney(mainSum.mainAmount)}</div>
+        </div>
+        <div class="meter-cell">
+          <div class="meter-lbl">Submeters</div>
+          <div class="meter-val">${fmtMoney(mainSum.subElecTotal)}</div>
+        </div>
+        ${mainSum.mainKwh > 0 ? `
+        <div class="meter-cell">
+          <div class="meter-lbl">Our Usage</div>
+          <div class="meter-val">${fmtReading(mainSum.ourKwh)}<small>kWh</small></div>
+        </div>
+        <div class="meter-cell">
+          <div class="meter-lbl">OEDC Rate</div>
+          <div class="meter-val">${mainSum.computedRate > 0 ? fmtMoney(mainSum.computedRate) : '—'}<small>/kWh</small></div>
+        </div>` : ''}
+      </div>
+
+      <div class="elec-block">
+        <div class="elec-head-row">
+          <div>
+            <div class="amount-lbl">Amount Payable</div>
+            <div class="card-sub">${formatMonthShort(m)}${mainSum.mainKwh > 0 ? ` · Main ${fmtReading(mainSum.mainKwh)} kWh` : ''}</div>
+          </div>
+          <div class="amount-val">${fmtMoney(mainSum.ourPayable)}</div>
+        </div>
+        <button type="button" class="btn ${mainPaid ? 'btn-glass' : 'btn-accent-soft'} btn-xs" style="width:100%;" onclick="toggleMainBillStatus('${m}')">
+          ${mainPaid ? ICONS.undo + ' Undo Paid' : ICONS.check + ' Mark Paid'}
+        </button>
+      </div>
+
+      <div class="bill-footer">
+        <button type="button" class="btn btn-accent btn-sm" style="flex:1;" onclick="openMainJpgReport('${m}')" title="Generate Main House JPG Receipt">
+          ${ICONS.img} JPG Receipt
+        </button>
+      </div>` : `
+      <div class="card-sub" style="padding:10px 0; text-align:center;">
+        Enter the OEDC Main Bill above to calculate <strong>${escHtml(state.mainHouseName)}</strong>'s share for ${formatMonthLong(m)}.
+      </div>`}
+    </div>`;
+
+  if (!state.households.length && !monthRecords.length && !mainSum.hasMain) {
+    grid.innerHTML = mainCardHtml + `
+      <div class="glass empty-box">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></svg>
+        <div style="font-weight:700; font-size:0.9rem;">No Submeter Records Yet</div>
+        <p class="card-sub" style="max-width:320px;">Add households in <strong>Households</strong> or restore your existing <strong>.sql</strong> / <strong>.txt</strong> backup in <strong>Settings</strong>.</p>
+        <button type="button" class="btn btn-accent btn-sm" onclick="showSection('settings')">Open Settings &amp; Restore</button>
+      </div>`;
+    return;
+  }
+
+  let subHtml = monthRecords.map((b) => {
+    const name = getHouseholdName(b.household_id);
+    const hasElec = recordHasElectricity(b);
+    const hasWater = recordHasWater(b);
+    const ePaid = isElecPaid(b);
+    const wPaid = isWaterPaid(b);
+    const allPaid = isRecordFullyPaid(b);
+
+    return `
+      <div class="bill-card">
+        <div class="bill-top">
+          <div class="bill-name truncate">${escHtml(name)}</div>
+          <span class="pill ${allPaid ? 'pill-paid' : 'pill-pending'}">${allPaid ? 'Settled' : 'Pending'}</span>
+        </div>
+
+        ${hasElec ? `
+        <div class="meter-grid">
+          <div class="meter-cell">
+            <div class="meter-lbl">Previous</div>
+            <div class="meter-val">${fmtReading(b.previous_reading)}<small>kWh</small></div>
+          </div>
+          <div class="meter-cell">
+            <div class="meter-lbl">Present</div>
+            <div class="meter-val">${fmtReading(b.present_reading)}<small>kWh</small></div>
+          </div>
+          <div class="meter-cell">
+            <div class="meter-lbl">Consumption</div>
+            <div class="meter-val">${fmtReading(b.kwph_consumption)}<small>kWh</small></div>
+          </div>
+          <div class="meter-cell">
+            <div class="meter-lbl">Rate / kWh</div>
+            <div class="meter-val">${fmtMoney(b.kwph_fare)}<small>/kWh</small></div>
+          </div>
+        </div>
+
+        <div class="elec-block">
+          <div class="elec-head-row">
+            <div>
+              <div class="amount-lbl">Electricity Bill</div>
+              <span class="pill ${ePaid ? 'pill-paid' : 'pill-pending'}" style="margin-top:3px; padding:1.5px 7px; font-size:0.55rem;">${ePaid ? 'Paid' : 'Pending'}</span>
+            </div>
+            <div class="amount-val">${fmtMoney(b.amount_payable)}</div>
+          </div>
+          <button type="button" class="btn ${ePaid ? 'btn-glass' : 'btn-accent-soft'} btn-xs" style="width:100%;" onclick="toggleElecStatus(${b.id})">
+            ${ePaid ? ICONS.undo + ' Undo Electricity Paid' : ICONS.check + ' Mark Electricity Paid'}
+          </button>
+        </div>` : ''}
+
+        ${hasWater ? `
+        <div class="water-block">
+          <div class="water-info">
+            <span class="water-lbl">${ICONS.water} Subic Water</span>
+            <div style="display:flex; align-items:center; gap:6px; margin-top:1px;">
+              <span class="water-val">${fmtMoney(b.water_bill)}</span>
+              <span class="pill ${wPaid ? 'pill-paid' : 'pill-pending'}" style="padding:1.5px 7px; font-size:0.54rem;">${wPaid ? 'Paid' : 'Pending'}</span>
+            </div>
+          </div>
+          <button type="button" class="btn ${wPaid ? 'btn-glass' : 'btn-accent-soft'} btn-xs" onclick="toggleWaterStatus(${b.id})">
+            ${wPaid ? ICONS.undo + ' Undo' : ICONS.check + ' Paid'}
+          </button>
+        </div>` : ''}
+
+        <div class="bill-footer">
+          <button type="button" class="btn btn-accent btn-sm" style="flex:1;" onclick="openJpgReport(${b.id})" title="Generate JPG Receipt">
+            ${ICONS.img} JPG Receipt
+          </button>
+          <button type="button" class="btn btn-glass btn-icon" onclick="startEditReading(${b.id})" title="Edit Bill" aria-label="Edit">
+            ${ICONS.edit}
+          </button>
+          <button type="button" class="btn btn-glass btn-icon" onclick="deleteBillingRecord(${b.id})" title="Delete Bill" aria-label="Delete">
+            ${ICONS.trash}
+          </button>
+        </div>
+      </div>`;
+  }).join('');
+
+  subHtml += unbilled.map((h) => `
+    <div class="bill-card unbilled">
+      <div class="bill-top">
+        <div class="bill-name muted-txt truncate">${escHtml(h.household_name)}</div>
+        <span class="pill pill-muted">No Record</span>
+      </div>
+      <div class="card-sub" style="padding:10px 0; text-align:center;">
+        No electricity or water bill logged for ${formatMonthLong(m)}.
+      </div>
+      <button type="button" class="btn btn-glass btn-sm" style="width:100%;" onclick="prefillNewReading(${h.id}, '${m}')">
+        ${ICONS.plus} Add Reading / Water
+      </button>
+    </div>`).join('');
+
+  grid.innerHTML = mainCardHtml + subHtml;
+}
+
+function updateMainBillLiveHint() {
+  const m = state.selectedMonth;
+  const oedc = parseFloat(document.getElementById('oedcBillInput').value) || 0;
+  const oedcKwh = parseFloat(document.getElementById('oedcKwhInput').value) || 0;
+  const subRecs = state.billingRecords.filter((r) => r.billing_month === m && recordHasElectricity(r));
+  const subAmt = subRecs.reduce((s, r) => s + (Number(r.amount_payable) || 0), 0);
+  const subKwh = subRecs.reduce((s, r) => s + (Number(r.kwph_consumption) || 0), 0);
+  const shareAmt = Math.max(0, oedc - subAmt);
+  const shareKwh = Math.max(0, oedcKwh - subKwh);
+
+  document.getElementById('oedcQuickShare').textContent = `Share: ${fmtMoney(shareAmt)}`;
+
+  const strip = document.getElementById('oedcComputedStrip');
+  const rateTxt = document.getElementById('oedcComputedRateTxt');
+  const usageTxt = document.getElementById('oedcOurUsageTxt');
+  if (oedc > 0 && oedcKwh > 0) {
+    strip.style.display = 'flex';
+    rateTxt.textContent = `${fmtMoney(oedc / oedcKwh)} / kWh`;
+    usageTxt.textContent = `Our usage: ${fmtReading(shareKwh)} kWh`;
+  } else {
+    strip.style.display = 'none';
+  }
+}
+
+function loadLastReading() {
+  const hid = Number(document.getElementById('householdSelect').value);
+  const bm = document.getElementById('billingMonthInput').value;
+  if (!hid || !bm) { updateLiveReadingPreview(); return; }
+
+  const prevM = getPrevMonthStr(bm);
+  const prevRec = state.billingRecords.find((r) => Number(r.household_id) === hid && r.billing_month === prevM && recordHasElectricity(r));
+  const prevIn = document.getElementById('prevReadingInput');
+
+  if (prevRec) {
+    prevIn.value = fmtReading(prevRec.present_reading);
+  } else {
+    const earlier = state.billingRecords
+      .filter((r) => Number(r.household_id) === hid && r.billing_month < bm && recordHasElectricity(r))
+      .sort((a, b) => b.billing_month.localeCompare(a.billing_month))[0];
+    prevIn.value = earlier ? fmtReading(earlier.present_reading) : '';
+  }
+  updateLiveReadingPreview();
+}
+
+function updateLiveReadingPreview() {
+  const prevStr = document.getElementById('prevReadingInput').value.trim();
+  const presStr = document.getElementById('presReadingInput').value.trim();
+  const water = parseFloat(document.getElementById('waterBillInput').value) || 0;
+  const box = document.getElementById('liveReadingPreview');
+
+  const hasElecInputs = prevStr !== '' && presStr !== '';
+  if (!hasElecInputs && water <= 0) {
+    box.classList.add('hidden');
+    return;
+  }
+
+  box.classList.remove('hidden');
+  const eWrap = document.getElementById('prevElecWrap');
+  if (hasElecInputs) {
+    const prev = parseFloat(prevStr);
+    const pres = parseFloat(presStr);
+    const usage = pres - prev;
+    const editId = Number(document.getElementById('editRecordId').value) || 0;
+    const editRec = editId ? state.billingRecords.find((r) => Number(r.id) === editId) : null;
+    const rate = (editRec && recordHasElectricity(editRec)) ? Number(editRec.kwph_fare) : state.kwphFare;
+    eWrap.style.display = 'inline';
+    document.getElementById('prevUsageTxt').textContent = usage >= 0 ? `${fmtReading(usage)} kWh` : 'Negative usage';
+    document.getElementById('prevAmtTxt').textContent = usage >= 0 ? fmtMoney(usage * rate) : '—';
+  } else {
+    eWrap.style.display = 'none';
+  }
+
+  const wWrap = document.getElementById('prevWaterWrap');
+  if (water > 0) {
+    wWrap.style.display = 'inline';
+    document.getElementById('prevWaterTxt').textContent = fmtMoney(water);
+  } else {
+    wWrap.style.display = 'none';
+  }
+}
+
+function prefillNewReading(hid, month) {
+  cancelEditReading();
+  document.getElementById('householdSelect').value = String(hid);
+  document.getElementById('billingMonthInput').value = month;
+  loadLastReading();
+  document.getElementById('presReadingInput').focus();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function startEditReading(recordId) {
+  const rec = state.billingRecords.find((r) => Number(r.id) === Number(recordId));
+  if (!rec) return;
+  document.getElementById('editRecordId').value = String(rec.id);
+  document.getElementById('householdSelect').value = String(rec.household_id);
+  document.getElementById('billingMonthInput').value = rec.billing_month;
+  if (recordHasElectricity(rec)) {
+    document.getElementById('prevReadingInput').value = fmtReading(rec.previous_reading);
+    document.getElementById('presReadingInput').value = fmtReading(rec.present_reading);
+  } else {
+    document.getElementById('prevReadingInput').value = '';
+    document.getElementById('presReadingInput').value = '';
+  }
+  document.getElementById('waterBillInput').value = Number(rec.water_bill) > 0 ? String(rec.water_bill) : '';
+  document.getElementById('readingFormTitle').innerHTML = `${ICONS.edit} Edit · ${escHtml(getHouseholdName(rec.household_id))}`;
+  document.getElementById('btnCancelEdit').style.display = 'inline-flex';
+  updateLiveReadingPreview();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function cancelEditReading() {
+  document.getElementById('editRecordId').value = '';
+  document.getElementById('readingForm').reset();
+  document.getElementById('billingMonthInput').value = state.selectedMonth || getCurrentMonthStr();
+  document.getElementById('readingFormTitle').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg> New Reading / Bill`;
+  document.getElementById('btnCancelEdit').style.display = 'none';
+  document.getElementById('liveReadingPreview').classList.add('hidden');
+}
+
+document.getElementById('readingForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const hid = Number(document.getElementById('householdSelect').value);
+  const bm = document.getElementById('billingMonthInput').value;
+  const prevStr = document.getElementById('prevReadingInput').value.trim();
+  const presStr = document.getElementById('presReadingInput').value.trim();
+  const waterStr = document.getElementById('waterBillInput').value.trim();
+  const editId = Number(document.getElementById('editRecordId').value) || 0;
+
+  if (!hid || !bm) return;
+
+  const waterEntered = waterStr !== '' && !isNaN(parseFloat(waterStr)) && parseFloat(waterStr) > 0;
+  const elecEntered = prevStr !== '' && presStr !== '';
+
+  if (!elecEntered && !waterEntered) {
+    await openConfirm({
+      title: 'Nothing to Save',
+      bodyHtml: 'Enter <strong>Previous &amp; Present kWh</strong>, a <strong>Subic Water (₱)</strong> amount, or both.',
+      okText: 'OK',
+      hideCancel: true
+    });
+    return;
+  }
+
+  let prev = 0, pres = 0, cons = 0;
+  if (elecEntered) {
+    prev = parseFloat(prevStr);
+    pres = parseFloat(presStr);
+    cons = Number((pres - prev).toFixed(2));
+    if (isNaN(prev) || isNaN(pres) || cons < 0) {
+      await openConfirm({
+        title: 'Invalid Reading',
+        bodyHtml: 'Present reading cannot be lower than previous reading.',
+        okText: 'OK',
+        hideCancel: true
+      });
+      return;
+    }
+  }
+
+  const existing = state.billingRecords.find((r) =>
+    (editId && Number(r.id) === editId) || (Number(r.household_id) === hid && r.billing_month === bm)
+  );
+
+  let finalHasElec, finalPrev, finalPres, finalCons, finalFare, finalAmt, finalElecStatus;
+  let finalWater, finalWaterStatus;
+
+  if (editId) {
+    finalHasElec = elecEntered;
+    finalFare = (existing && recordHasElectricity(existing)) ? Number(existing.kwph_fare) : state.kwphFare;
+    finalPrev = elecEntered ? prev : 0;
+    finalPres = elecEntered ? pres : 0;
+    finalCons = elecEntered ? cons : 0;
+    finalAmt = elecEntered ? Number((cons * finalFare).toFixed(2)) : 0;
+    finalElecStatus = (existing && recordHasElectricity(existing)) ? existing.status : 'pending';
+    finalWater = waterEntered ? Number(parseFloat(waterStr).toFixed(2)) : 0;
+    finalWaterStatus = (existing && recordHasWater(existing) && waterEntered) ? existing.water_status : 'pending';
+  } else {
+    if (elecEntered) {
+      finalHasElec = true;
+      finalFare = state.kwphFare;
+      finalPrev = prev;
+      finalPres = pres;
+      finalCons = cons;
+      finalAmt = Number((cons * finalFare).toFixed(2));
+      finalElecStatus = (existing && recordHasElectricity(existing)) ? existing.status : 'pending';
+    } else if (existing && recordHasElectricity(existing)) {
+      finalHasElec = true;
+      finalFare = Number(existing.kwph_fare);
+      finalPrev = Number(existing.previous_reading);
+      finalPres = Number(existing.present_reading);
+      finalCons = Number(existing.kwph_consumption);
+      finalAmt = Number(existing.amount_payable);
+      finalElecStatus = existing.status;
+    } else {
+      finalHasElec = false;
+      finalFare = 0; finalPrev = 0; finalPres = 0; finalCons = 0; finalAmt = 0; finalElecStatus = 'pending';
+    }
+
+    if (waterEntered) {
+      finalWater = Number(parseFloat(waterStr).toFixed(2));
+      finalWaterStatus = (existing && recordHasWater(existing)) ? existing.water_status : 'pending';
+    } else if (existing && recordHasWater(existing)) {
+      finalWater = Number(existing.water_bill);
+      finalWaterStatus = existing.water_status;
+    } else {
+      finalWater = 0;
+      finalWaterStatus = 'pending';
+    }
+  }
+
+  if (editId && existing && Number(existing.id) !== editId) {
+    await idbDelete('billing_records', editId);
+  }
+
+  const rec = {
+    household_id: hid,
+    billing_month: bm,
+    has_electricity: finalHasElec,
+    previous_reading: finalPrev,
+    present_reading: finalPres,
+    kwph_consumption: finalCons,
+    kwph_fare: finalFare,
+    amount_payable: finalAmt,
+    status: finalElecStatus,
+    water_bill: finalWater,
+    water_status: finalWaterStatus,
+    created_at: existing ? existing.created_at : nowTimestamp()
+  };
+  if (existing && existing.id) rec.id = existing.id;
+
+  const wasNew = !editId;
+  await idbPut('billing_records', rec);
+  markDataModified();
+  cancelEditReading();
+  await reloadState(bm);
+  showToast(existing ? 'Bill updated' : 'Bill saved');
+
+  if (wasNew && elecEntered) {
+    const billedElec = new Set(state.billingRecords.filter((r) => r.billing_month === bm && recordHasElectricity(r)).map((r) => Number(r.household_id)));
+    const nextUnbilled = state.households.find((h) => !billedElec.has(Number(h.id)));
+    if (nextUnbilled) {
+      document.getElementById('householdSelect').value = String(nextUnbilled.id);
+      document.getElementById('billingMonthInput').value = bm;
+      loadLastReading();
+    }
+  }
+});
+
+async function toggleElecStatus(recordId) {
+  const rec = state.billingRecords.find((r) => Number(r.id) === Number(recordId));
+  if (!rec || !recordHasElectricity(rec)) return;
+  rec.status = rec.status === 'paid' ? 'pending' : 'paid';
+  await idbPut('billing_records', rec);
+  markDataModified();
+  await reloadState(state.selectedMonth);
+  showToast(`${getHouseholdName(rec.household_id)} electricity: ${rec.status.toUpperCase()}`);
+}
+
+async function toggleWaterStatus(recordId) {
+  const rec = state.billingRecords.find((r) => Number(r.id) === Number(recordId));
+  if (!rec || !recordHasWater(rec)) return;
+  rec.water_status = rec.water_status === 'paid' ? 'pending' : 'paid';
+  await idbPut('billing_records', rec);
+  markDataModified();
+  await reloadState(state.selectedMonth);
+  showToast(`${getHouseholdName(rec.household_id)} water: ${rec.water_status.toUpperCase()}`);
+}
+
+async function toggleMainBillStatus(month) {
+  const mb = getMainBillRecord(month);
+  if (mb.amount <= 0 && mb.main_kwh <= 0) return;
+  mb.status = mb.status === 'paid' ? 'pending' : 'paid';
+  await idbPut('main_bills', mb);
+  markDataModified();
+  await reloadState(state.selectedMonth);
+  showToast(`${state.mainHouseName}: ${mb.status.toUpperCase()}`);
+}
+
+async function deleteBillingRecord(recordId) {
+  const rec = state.billingRecords.find((r) => Number(r.id) === Number(recordId));
+  if (!rec) return;
+  const ok = await openConfirm({
+    title: 'Delete Billing Record?',
+    bodyHtml: `Delete <strong>${escHtml(getHouseholdName(rec.household_id))}</strong> (${formatMonthShort(rec.billing_month)})? This cannot be undone.`,
+    okText: 'Delete'
+  });
+  if (!ok) return;
+  await idbDelete('billing_records', Number(recordId));
+  markDataModified();
+  await reloadState(state.selectedMonth);
+  showToast('Record deleted');
+}
+
+document.getElementById('mainBillForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const bm = state.selectedMonth;
+  const existing = getMainBillRecord(bm);
+  const amount = Math.max(0, parseFloat(document.getElementById('oedcBillInput').value) || 0);
+  const mainKwh = Math.max(0, parseFloat(document.getElementById('oedcKwhInput').value) || 0);
+  await idbPut('main_bills', {
+    billing_month: bm,
+    amount,
+    main_kwh: mainKwh,
+    status: existing.status || 'pending'
+  });
+  markDataModified();
+  await reloadState(bm);
+  showToast(`${state.mainHouseName} OEDC bill saved`);
+});
+
+// ── 2. HOUSEHOLDS VIEW (PENDING & OVERDUE LEDGER) ──────────────────────────
+function renderHouseholdsView() {
+  const curMonth = getCurrentMonthStr();
+  let totalUnpaidBills = 0;
+  let totalUnpaidAmt = 0;
+  let overdueItems = 0;
+  let hhWithUnpaid = 0;
+
+  state.households.forEach((h) => {
+    const recs = state.billingRecords.filter((r) => Number(r.household_id) === Number(h.id));
+    let anyUnpaid = false;
+    recs.forEach((r) => {
+      const isOver = r.billing_month < curMonth;
+      if (recordHasElectricity(r) && !isElecPaid(r)) {
+        totalUnpaidBills++;
+        totalUnpaidAmt += Number(r.amount_payable) || 0;
+        if (isOver) overdueItems++;
+        anyUnpaid = true;
+      }
+      if (recordHasWater(r) && !isWaterPaid(r)) {
+        totalUnpaidBills++;
+        totalUnpaidAmt += Number(r.water_bill) || 0;
+        if (isOver) overdueItems++;
+        anyUnpaid = true;
+      }
+    });
+    if (anyUnpaid) hhWithUnpaid++;
+  });
+
+  document.getElementById('hhStatTotal').textContent = String(state.households.length);
+  document.getElementById('hhStatWithUnpaid').textContent = String(hhWithUnpaid);
+  document.getElementById('hhStatUnpaidBills').textContent = `${totalUnpaidBills} unpaid item${totalUnpaidBills === 1 ? '' : 's'}`;
+  document.getElementById('hhStatUnpaidAmt').textContent = fmtMoney(totalUnpaidAmt);
+  document.getElementById('hhStatOverdueNote').textContent = overdueItems > 0 ? `${overdueItems} overdue` : 'No overdue';
+
+  const listEl = document.getElementById('householdsList');
+  const mainMonths = Object.keys(state.mainBills).sort((a, b) => b.localeCompare(a));
+  const mainUnpaidMonths = mainMonths
+    .map((bm) => getMainHouseMonthSummary(bm))
+    .filter((ms) => ms.hasMain && ms.status !== 'paid');
+  const mainHouseCard = `
+    <div class="hh-card">
+      <div class="hh-top">
+        <input type="text" id="hhMainHouseName" value="${escHtml(state.mainHouseName)}" class="hh-name-inp" aria-label="Main house name" />
+        <span class="pill pill-muted" style="padding:2px 7px; font-size:0.55rem;">Main</span>
+        <button type="button" class="btn btn-glass btn-icon" onclick="saveMainHouseNameFromHouseholds()" title="Save Main House Name">${ICONS.save}</button>
+      </div>
+      <div class="hh-meta-row">
+        <span>OEDC Bills: <strong class="num">${mainMonths.length}</strong></span>
+        <span style="margin-left:auto;">
+          ${mainUnpaidMonths.length
+            ? `<span class="pill pill-pending">${mainUnpaidMonths.length} Unpaid</span>`
+            : `<span class="pill pill-paid">Settled</span>`}
+        </span>
+      </div>
+    </div>`;
+
+  if (!state.households.length) {
+    listEl.innerHTML = mainHouseCard + `<div class="glass empty-box"><div class="card-sub">No submeter households added yet. Add one above or restore a backup in Settings.</div></div>`;
+    return;
+  }
+
+  listEl.innerHTML = mainHouseCard + state.households.map((h) => {
+    const recs = state.billingRecords
+      .filter((r) => Number(r.household_id) === Number(h.id))
+      .sort((a, b) => b.billing_month.localeCompare(a.billing_month));
+    const latestElec = recs.find(recordHasElectricity);
+    const totalKwh = recs.reduce((s, r) => s + (recordHasElectricity(r) ? (Number(r.kwph_consumption) || 0) : 0), 0);
+
+    const unpaidEntries = [];
+    recs.slice().sort((a, b) => a.billing_month.localeCompare(b.billing_month)).forEach((r) => {
+      const eUnpaid = recordHasElectricity(r) && !isElecPaid(r);
+      const wUnpaid = recordHasWater(r) && !isWaterPaid(r);
+      if (eUnpaid || wUnpaid) {
+        unpaidEntries.push({ r, eUnpaid, wUnpaid, isOver: r.billing_month < curMonth });
+      }
+    });
+
+    const unpaidSum = unpaidEntries.reduce((s, u) =>
+      s + (u.eUnpaid ? (Number(u.r.amount_payable) || 0) : 0) + (u.wUnpaid ? (Number(u.r.water_bill) || 0) : 0), 0);
+    const hasOverdue = unpaidEntries.some((u) => u.isOver);
+
+    const unpaidHtml = unpaidEntries.length ? `
+      <div class="unpaid-list">
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:0.62rem; font-weight:700; text-transform:uppercase; letter-spacing:0.65px;">
+          <span class="accent-txt">${hasOverdue ? 'Overdue & Pending' : 'Pending'}</span>
+          <span class="num" style="color:var(--text);">Total: ${fmtMoney(unpaidSum)}</span>
+        </div>
+        ${unpaidEntries.map((u) => `
+          <div class="unpaid-item ${u.isOver ? 'overdue' : ''}">
+            <div style="min-width:0;">
+              <div style="display:flex; align-items:center; gap:5px;">
+                <strong style="font-size:0.78rem;">${formatMonthShort(u.r.billing_month)}</strong>
+                <span class="pill ${u.isOver ? 'pill-overdue' : 'pill-pending'}" style="padding:1.5px 6px; font-size:0.53rem;">${u.isOver ? 'Overdue' : 'Pending'}</span>
+              </div>
+              <div class="card-sub num" style="margin-top:2px;">
+                ${u.eUnpaid ? `Elec: <strong style="color:var(--text);">${fmtMoney(u.r.amount_payable)}</strong> (${fmtReading(u.r.kwph_consumption)} kWh)` : ''}
+                ${u.eUnpaid && u.wUnpaid ? ' · ' : ''}
+                ${u.wUnpaid ? `Water: <strong style="color:var(--text);">${fmtMoney(u.r.water_bill)}</strong>` : ''}
+              </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:5px;">
+              <button type="button" class="btn btn-glass btn-xs" onclick="openJpgReport(${u.r.id})" title="JPG Receipt">${ICONS.img}</button>
+              ${u.eUnpaid ? `<button type="button" class="btn btn-accent-soft btn-xs" onclick="toggleElecStatus(${u.r.id})">${ICONS.check} Elec</button>` : ''}
+              ${u.wUnpaid ? `<button type="button" class="btn btn-glass btn-xs" onclick="toggleWaterStatus(${u.r.id})">${ICONS.check} Water</button>` : ''}
+            </div>
+          </div>`).join('')}
+      </div>` : `
+      <div class="settled-line">
+        ${ICONS.check} All electricity &amp; water bills settled
+      </div>`;
+
+    return `
+      <div class="hh-card ${unpaidEntries.length ? 'has-unpaid' : ''}">
+        <div class="hh-top">
+          <input type="text" id="hName-${h.id}" value="${escHtml(h.household_name)}" class="hh-name-inp" aria-label="Household name" />
+          <button type="button" class="btn btn-glass btn-icon" onclick="updateHouseholdName(${h.id})" title="Save Name">${ICONS.save}</button>
+          <button type="button" class="btn btn-glass btn-icon" onclick="deleteHousehold(${h.id})" title="Delete Household">${ICONS.trash}</button>
+        </div>
+
+        <div class="hh-meta-row">
+          <span>Latest: <strong class="num">${latestElec ? fmtReading(latestElec.present_reading) + ' kWh' : '—'}</strong></span>
+          <span>Bills: <strong class="num">${recs.length}</strong></span>
+          <span>Total: <strong class="num">${fmtReading(totalKwh)} kWh</strong></span>
+          <span style="margin-left:auto;">
+            ${unpaidEntries.length
+              ? `<span class="pill ${hasOverdue ? 'pill-overdue' : 'pill-pending'}">${unpaidEntries.length} Unpaid</span>`
+              : `<span class="pill pill-paid">Settled</span>`}
+          </span>
+        </div>
+
+        ${unpaidHtml}
+      </div>`;
+  }).join('');
+}
+
+document.getElementById('addHouseholdForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const inp = document.getElementById('newHouseholdName');
+  const name = inp.value.trim();
+  if (!name) return;
+  await idbAdd('households', { household_name: name, created_at: nowTimestamp() });
+  markDataModified();
+  inp.value = '';
+  await reloadState(state.selectedMonth);
+  showToast('Household added');
+});
+
+async function updateHouseholdName(hid) {
+  const inp = document.getElementById('hName-' + hid);
+  const name = inp ? inp.value.trim() : '';
+  if (!name) return;
+  const h = state.households.find((x) => Number(x.id) === Number(hid));
+  if (!h) return;
+  h.household_name = name;
+  await idbPut('households', h);
+  markDataModified();
+  await reloadState(state.selectedMonth);
+  showToast('Household updated');
+}
+
+async function deleteHousehold(hid) {
+  const h = state.households.find((x) => Number(x.id) === Number(hid));
+  const ok = await openConfirm({
+    title: `Delete "${h ? h.household_name : 'Household'}"?`,
+    bodyHtml: 'This permanently deletes this household and all of its billing records.',
+    okText: 'Delete'
+  });
+  if (!ok) return;
+  const toDel = state.billingRecords.filter((r) => Number(r.household_id) === Number(hid));
+  for (const r of toDel) await idbDelete('billing_records', r.id);
+  await idbDelete('households', Number(hid));
+  markDataModified();
+  await reloadState(state.selectedMonth);
+  showToast('Household deleted');
+}
+
+// ── 3. ANALYTICS (100% OFFLINE SINGLE-COLOR MONOCHROME + ACCENT CHARTS) ────
+function setAnalyticsMode(mode) {
+  state.analyticsMode = mode === 'individual' ? 'individual' : 'all';
+  document.getElementById('anTabAll').classList.toggle('active', state.analyticsMode === 'all');
+  document.getElementById('anTabIndiv').classList.toggle('active', state.analyticsMode === 'individual');
+  document.getElementById('analyticsAllPanel').style.display = state.analyticsMode === 'all' ? 'flex' : 'none';
+  document.getElementById('analyticsIndivPanel').style.display = state.analyticsMode === 'individual' ? 'flex' : 'none';
+  document.getElementById('anModeLabel').textContent = state.analyticsMode === 'all' ? 'Compound Totals' : 'Individual Breakdown';
+  requestAnimationFrame(() => renderAnalytics());
+}
+
+function selectAnalyticsTarget(target) {
+  state.analyticsTarget = target === 'main' ? 'main' : Number(target);
+  renderAnalytics();
+}
+
+function prepCanvas(canvasId) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return null;
+  const rect = canvas.parentElement.getBoundingClientRect();
+  const w = Math.max(240, Math.floor(rect.width));
+  const h = Math.max(150, Math.floor(rect.height));
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  return { ctx, w, h };
+}
+
+function drawEmptyChart(ctx, w, h, msg) {
+  ctx.fillStyle = 'rgba(255,255,255,0.42)';
+  ctx.font = '600 11.5px Poppins, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(msg || 'No data available yet', w / 2, h / 2);
+  ctx.textAlign = 'left';
+}
+
+function drawGroupedBarChart(canvasId, labels, datasets, prefix = '₱') {
+  const p = prepCanvas(canvasId);
+  if (!p) return;
+  const { ctx, w, h } = p;
+  if (!labels.length) { drawEmptyChart(ctx, w, h, 'No billing history yet'); return; }
+
+  const pad = { top: 16, right: 10, bottom: 26, left: 48 };
+  const cw = w - pad.left - pad.right;
+  const ch = h - pad.top - pad.bottom;
+
+  let maxVal = 0;
+  datasets.forEach((ds) => ds.data.forEach((v) => { if (v > maxVal) maxVal = v; }));
+  if (maxVal <= 0) maxVal = 100;
+  maxVal = Math.ceil(maxVal * 1.15);
+
+  const steps = 4;
+  ctx.font = '500 9.5px Poppins, system-ui, sans-serif';
+  for (let i = 0; i <= steps; i++) {
+    const y = pad.top + ch - (ch * i / steps);
+    const val = (maxVal * i / steps);
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(w - pad.right, y);
+    ctx.stroke();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.textAlign = 'right';
+    const lbl = val >= 1000 ? prefix + (val / 1000).toFixed(1) + 'k' : prefix + Math.round(val);
+    ctx.fillText(lbl, pad.left - 6, y + 3);
+  }
+  ctx.textAlign = 'left';
+
+  const groupW = cw / labels.length;
+  const dsCount = datasets.length;
+  const innerGap = 3;
+  const maxBarW = Math.min(18, Math.max(4, (groupW * 0.76 - innerGap * (dsCount - 1)) / dsCount));
+  const totalBarsW = dsCount * maxBarW + (dsCount - 1) * innerGap;
+  const labelSkip = Math.max(1, Math.ceil((labels.length * 44) / cw));
+
+  labels.forEach((lbl, gi) => {
+    const gx = pad.left + gi * groupW + (groupW - totalBarsW) / 2;
+    datasets.forEach((ds, di) => {
+      const val = Math.max(0, Number(ds.data[gi]) || 0);
+      const bh = (val / maxVal) * ch;
+      const bx = gx + di * (maxBarW + innerGap);
+      const by = pad.top + ch - bh;
+      ctx.fillStyle = typeof ds.color === 'function' ? ds.color(gi, val) : ds.color;
+      const rad = Math.min(3.5, maxBarW / 2, bh);
+      if (bh > 0.5) {
+        ctx.beginPath();
+        ctx.moveTo(bx, by + bh);
+        ctx.lineTo(bx, by + rad);
+        ctx.quadraticCurveTo(bx, by, bx + rad, by);
+        ctx.lineTo(bx + maxBarW - rad, by);
+        ctx.quadraticCurveTo(bx + maxBarW, by, bx + maxBarW, by + rad);
+        ctx.lineTo(bx + maxBarW, by + bh);
+        ctx.closePath();
+        ctx.fill();
+      }
+    });
+
+    if (gi % labelSkip === 0 || gi === labels.length - 1) {
+      ctx.fillStyle = 'rgba(255,255,255,0.50)';
+      ctx.font = '500 9.5px Poppins, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(lbl, pad.left + gi * groupW + groupW / 2, h - 7);
+    }
+  });
+  ctx.textAlign = 'left';
+}
+
+function drawDonutChart(canvasId, segments, centerTop, centerSub) {
+  const p = prepCanvas(canvasId);
+  if (!p) return;
+  const { ctx, w, h } = p;
+  const total = segments.reduce((s, x) => s + (Number(x.value) || 0), 0);
+  if (total <= 0) { drawEmptyChart(ctx, w, h, 'No records yet'); return; }
+
+  const cx = w / 2, cy = h / 2;
+  const radius = Math.min(w, h) * 0.40;
+  const thickness = Math.max(14, radius * 0.28);
+
+  let angle = -Math.PI / 2;
+  segments.forEach((seg) => {
+    const val = Number(seg.value) || 0;
+    if (val <= 0) return;
+    const sweep = (val / total) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, angle, angle + sweep);
+    ctx.strokeStyle = seg.color;
+    ctx.lineWidth = thickness;
+    ctx.stroke();
+    angle += sweep;
+  });
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#f5f6f8';
+  ctx.font = '800 20px Poppins, system-ui, sans-serif';
+  ctx.fillText(centerTop, cx, cy + 4);
+  ctx.fillStyle = 'rgba(255,255,255,0.50)';
+  ctx.font = '600 9.5px Poppins, system-ui, sans-serif';
+  ctx.fillText(centerSub, cx, cy + 19);
+  ctx.textAlign = 'left';
+}
+
+function drawLineChart(canvasId, labels, datasets, { unit = 'kWh', avgLine = null, fillSingle = false } = {}) {
+  const p = prepCanvas(canvasId);
+  if (!p) return;
+  const { ctx, w, h } = p;
+  if (!labels.length) { drawEmptyChart(ctx, w, h, 'No billing history yet'); return; }
+
+  const pad = { top: 18, right: 14, bottom: 26, left: 42 };
+  const cw = w - pad.left - pad.right;
+  const ch = h - pad.top - pad.bottom;
+
+  let maxVal = 0;
+  datasets.forEach((ds) => ds.data.forEach((v) => { if (v !== null && v > maxVal) maxVal = v; }));
+  if (avgLine && avgLine > maxVal) maxVal = avgLine;
+  if (maxVal <= 0) maxVal = 50;
+  maxVal = Math.ceil(maxVal * 1.18);
+
+  const steps = 4;
+  ctx.font = '500 9.5px Poppins, system-ui, sans-serif';
+  for (let i = 0; i <= steps; i++) {
+    const y = pad.top + ch - (ch * i / steps);
+    const val = Math.round(maxVal * i / steps);
+    ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, y);
+    ctx.lineTo(w - pad.right, y);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';
+    ctx.textAlign = 'right';
+    ctx.fillText(String(val), pad.left - 6, y + 3);
+  }
+  ctx.textAlign = 'left';
+
+  const xAt = (idx) => labels.length === 1 ? pad.left + cw / 2 : pad.left + (cw * idx / (labels.length - 1));
+  const yAt = (v) => pad.top + ch - (Math.max(0, v) / maxVal) * ch;
+
+  if (avgLine !== null && avgLine > 0) {
+    const ay = yAt(avgLine);
+    ctx.save();
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, ay);
+    ctx.lineTo(w - pad.right, ay);
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.58)';
+    ctx.font = '600 9px Poppins, system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(`Avg ${avgLine.toFixed(1)} ${unit}`, w - pad.right, ay - 4);
+    ctx.textAlign = 'left';
+  }
+
+  datasets.forEach((ds) => {
+    const pts = [];
+    ds.data.forEach((v, i) => { if (v !== null && v !== undefined) pts.push({ x: xAt(i), y: yAt(v), v }); });
+    if (!pts.length) return;
+
+    if (fillSingle && pts.length > 1) {
+      const grad = ctx.createLinearGradient(0, pad.top, 0, pad.top + ch);
+      grad.addColorStop(0, accentRgba(0.28));
+      grad.addColorStop(1, accentRgba(0));
+      ctx.beginPath();
+      ctx.moveTo(pts[0].x, pad.top + ch);
+      pts.forEach((pt) => ctx.lineTo(pt.x, pt.y));
+      ctx.lineTo(pts[pts.length - 1].x, pad.top + ch);
+      ctx.closePath();
+      ctx.fillStyle = grad;
+      ctx.fill();
+    }
+
+    ctx.save();
+    if (ds.dash) ctx.setLineDash(ds.dash);
+    ctx.beginPath();
+    pts.forEach((pt, idx) => { if (idx === 0) ctx.moveTo(pt.x, pt.y); else ctx.lineTo(pt.x, pt.y); });
+    ctx.strokeStyle = ds.color;
+    ctx.lineWidth = 2.2;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+    ctx.restore();
+
+    pts.forEach((pt) => {
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = ds.color;
+      ctx.fill();
+    });
+  });
+
+  const labelSkip = Math.max(1, Math.ceil((labels.length * 44) / cw));
+  labels.forEach((lbl, idx) => {
+    if (idx % labelSkip === 0 || idx === labels.length - 1) {
+      ctx.fillStyle = 'rgba(255,255,255,0.50)';
+      ctx.font = '500 9.5px Poppins, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(lbl, xAt(idx), h - 7);
+    }
+  });
+  ctx.textAlign = 'left';
+}
+
+function getMonoPalette() {
+  return [
+    state.themeColor,
+    'rgba(255, 255, 255, 0.85)',
+    accentRgba(0.55),
+    'rgba(255, 255, 255, 0.48)',
+    accentRgba(0.32),
+    'rgba(255, 255, 255, 0.28)'
+  ];
+}
+
+function renderAnalytics() {
+  const monthsAsc = Array.from(new Set([
+    ...state.billingRecords.map((r) => r.billing_month),
+    ...Object.keys(state.mainBills)
+  ])).filter(Boolean).sort((a, b) => a.localeCompare(b));
+
+  document.getElementById('anScopeBadge').textContent =
+    monthsAsc.length ? `${formatMonthTiny(monthsAsc[0])} – ${formatMonthTiny(monthsAsc[monthsAsc.length - 1])}` : 'No Data';
+
+  if (state.analyticsMode === 'all') {
+    renderAnalyticsTotals(monthsAsc);
+  } else {
+    renderAnalyticsIndividual(monthsAsc);
+  }
+}
+
+function renderAnalyticsTotals(monthsAsc) {
+  const elecRecs = state.billingRecords.filter(recordHasElectricity);
+  const subPaid = elecRecs.filter(isElecPaid);
+  const subPend = elecRecs.filter((r) => !isElecPaid(r));
+  const subCollectedAmt = subPaid.reduce((s, r) => s + (Number(r.amount_payable) || 0), 0);
+  const subPendingAmt = subPend.reduce((s, r) => s + (Number(r.amount_payable) || 0), 0);
+  const totalWater = state.billingRecords.reduce((s, r) => s + (Number(r.water_bill) || 0), 0);
+
+  const monthSummaries = monthsAsc.map((m) => getMainHouseMonthSummary(m));
+  const validMains = monthSummaries.filter((ms) => ms.mainAmount > 0);
+  const mainPaidCnt = validMains.filter((ms) => ms.status === 'paid').length;
+  const mainPendCnt = validMains.filter((ms) => ms.status !== 'paid').length;
+  const mainPaidAmt = validMains.filter((ms) => ms.status === 'paid').reduce((s, ms) => s + ms.ourPayable, 0);
+  const mainPendAmt = validMains.filter((ms) => ms.status !== 'paid').reduce((s, ms) => s + ms.ourPayable, 0);
+
+  const totalCollected = subCollectedAmt + mainPaidAmt;
+  const totalPending = subPendingAmt + mainPendAmt;
+  const totalBillsPaid = subPaid.length + mainPaidCnt;
+  const totalBillsPend = subPend.length + mainPendCnt;
+  const colPct = (totalCollected + totalPending) > 0 ? Math.round((totalCollected / (totalCollected + totalPending)) * 100) : 0;
+
+  const avgMain = validMains.length ? validMains.reduce((s, e) => s + e.mainAmount, 0) / validMains.length : 0;
+  const avgShare = validMains.length ? validMains.reduce((s, e) => s + e.ourPayable, 0) / validMains.length : 0;
+  const peakMain = validMains.length ? validMains.reduce((a, b) => (b.mainAmount > a.mainAmount ? b : a)) : null;
+
+  const totalSubKwh = elecRecs.reduce((s, r) => s + (Number(r.kwph_consumption) || 0), 0);
+  const totalOurKwh = monthSummaries.reduce((s, ms) => s + ms.ourKwh, 0);
+
+  document.getElementById('anAllKpis').innerHTML = `
+    <div class="kpi">
+      <span class="kpi-lbl">Total Settled</span>
+      <span class="kpi-val">${fmtMoney(totalCollected)}</span>
+      <span class="kpi-sub">${totalBillsPaid} bills (${colPct}%)</span>
+    </div>
+    <div class="kpi ${totalPending > 0 ? 'kpi-accent' : ''}">
+      <span class="kpi-lbl ${totalPending > 0 ? 'accent-txt' : ''}">Total Pending</span>
+      <span class="kpi-val ${totalPending > 0 ? 'accent-txt' : ''}">${fmtMoney(totalPending)}</span>
+      <span class="kpi-sub">${totalBillsPend} unpaid (incl. Main)</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-lbl">Avg OEDC Bill</span>
+      <span class="kpi-val">${fmtMoney(avgMain)}</span>
+      <span class="kpi-sub">${peakMain ? 'Peak: ' + formatMonthTiny(peakMain.billing_month) : 'No main bills'}</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-lbl">Avg ${escHtml(state.mainHouseName)}</span>
+      <span class="kpi-val">${fmtMoney(avgShare)}</span>
+      <span class="kpi-sub">${fmtReading(totalSubKwh + totalOurKwh)} kWh${totalWater > 0 ? ' · W ' + fmtMoney(totalWater) : ''}</span>
+    </div>`;
+
+  // Single-color palette for grouped bars
+  const labels = monthsAsc.map(formatMonthTiny);
+  const mainDS = [
+    { label: 'OEDC Bill', data: monthSummaries.map((e) => e.mainAmount), color: state.themeColor },
+    { label: 'Submeters', data: monthSummaries.map((e) => e.subElecTotal), color: 'rgba(255, 255, 255, 0.78)' },
+    { label: state.mainHouseName, data: monthSummaries.map((e) => e.ourPayable), color: 'rgba(255, 255, 255, 0.34)' }
+  ];
+  drawGroupedBarChart('chartMainBars', labels, mainDS, '₱');
+  document.getElementById('legendMainBars').innerHTML = mainDS.map((d) =>
+    `<span class="legend-item"><span class="legend-dot" style="background:${d.color};"></span>${escHtml(d.label)}</span>`
+  ).join('');
+
+  // Single-color donut
+  const donutSegs = [
+    { label: `Settled (${totalBillsPaid})`, value: totalBillsPaid, color: state.themeColor },
+    { label: `Pending (${totalBillsPend})`, value: totalBillsPend, color: 'rgba(255, 255, 255, 0.22)' }
+  ];
+  drawDonutChart('chartStatusDonut', donutSegs, `${colPct}%`, 'Settled');
+  document.getElementById('legendStatusDonut').innerHTML = donutSegs.map((s) =>
+    `<span class="legend-item"><span class="legend-dot" style="background:${s.color};"></span>${s.label}</span>`
+  ).join('');
+
+  // Single-color line chart using shades + dashed accents
+  const mono = getMonoPalette();
+  const dashes = [null, null, [5, 4], [2, 3], [8, 3], [4, 2]];
+  const lineDS = [];
+  let colorIdx = 0;
+  if (totalOurKwh > 0) {
+    lineDS.push({
+      label: state.mainHouseName,
+      color: mono[colorIdx % mono.length],
+      dash: dashes[colorIdx % dashes.length],
+      data: monthSummaries.map((ms) => ms.mainKwh > 0 ? ms.ourKwh : null)
+    });
+    colorIdx++;
+  }
+  state.households.forEach((h) => {
+    lineDS.push({
+      label: h.household_name,
+      color: mono[colorIdx % mono.length],
+      dash: dashes[colorIdx % dashes.length],
+      data: monthsAsc.map((m) => {
+        const r = elecRecs.find((x) => Number(x.household_id) === Number(h.id) && x.billing_month === m);
+        return r ? Number(r.kwph_consumption) : null;
+      })
+    });
+    colorIdx++;
+  });
+  drawLineChart('chartHouseholdLines', labels, lineDS, { unit: 'kWh' });
+  document.getElementById('legendHouseholdLines').innerHTML = lineDS.map((d) =>
+    `<span class="legend-item"><span class="legend-dot" style="background:${d.color};"></span>${escHtml(d.label)}</span>`
+  ).join('');
+
+  // Share Bars (Single-color shades)
+  const shareEl = document.getElementById('anHouseholdShares');
+  const combinedTotalAmt = subCollectedAmt + subPendingAmt + mainPaidAmt + mainPendAmt;
+  const shareRows = [];
+  if (mainPaidAmt + mainPendAmt > 0) {
+    const mAmt = mainPaidAmt + mainPendAmt;
+    shareRows.push({
+      name: state.mainHouseName + ' (Main)',
+      kwh: totalOurKwh,
+      amt: mAmt,
+      pct: combinedTotalAmt > 0 ? Math.round((mAmt / combinedTotalAmt) * 100) : 0
+    });
+  }
+  state.households.forEach((h) => {
+    const hRecs = elecRecs.filter((r) => Number(r.household_id) === Number(h.id));
+    const kwh = hRecs.reduce((s, r) => s + (Number(r.kwph_consumption) || 0), 0);
+    const amt = hRecs.reduce((s, r) => s + (Number(r.amount_payable) || 0), 0);
+    shareRows.push({
+      name: h.household_name,
+      kwh,
+      amt,
+      pct: combinedTotalAmt > 0 ? Math.round((amt / combinedTotalAmt) * 100) : 0
+    });
+  });
+  shareRows.sort((a, b) => b.amt - a.amt);
+  shareEl.innerHTML = shareRows.length ? shareRows.map((r, idx) => `
+    <div class="share-row">
+      <div class="share-top">
+        <strong style="color:var(--text);">${escHtml(r.name)}</strong>
+        <span class="card-sub num">${r.kwh > 0 ? fmtReading(r.kwh) + ' kWh · ' : ''}<strong style="color:var(--text);">${fmtMoney(r.amt)}</strong> (${r.pct}%)</span>
+      </div>
+      <div class="share-track"><div class="share-fill" style="width:${r.pct}%; background:${idx === 0 ? state.themeColor : accentRgba(Math.max(0.28, 0.72 - idx * 0.14))};"></div></div>
+    </div>`).join('') : '<div class="card-sub">No billing data yet.</div>';
+
+  // Monthly Compound Summary Table
+  const tbody = document.getElementById('anAllTableBody');
+  const desc = [...monthSummaries].reverse();
+  tbody.innerHTML = desc.length ? desc.map((ms) => {
+    const mRecs = state.billingRecords.filter((r) => r.billing_month === ms.billing_month);
+    const wat = mRecs.reduce((s, r) => s + (Number(r.water_bill) || 0), 0);
+    const mElec = mRecs.filter(recordHasElectricity);
+    const paidCnt = mElec.filter(isElecPaid).length;
+    return `
+      <tr>
+        <td style="font-weight:700; color:var(--text);">${formatMonthShort(ms.billing_month)}</td>
+        <td>${ms.mainAmount > 0 ? fmtMoney(ms.mainAmount) : '—'}</td>
+        <td>${ms.computedRate > 0 ? fmtMoney(ms.computedRate) : '—'}</td>
+        <td>${fmtMoney(ms.subElecTotal)}</td>
+        <td class="accent-txt" style="font-weight:700;">${ms.mainAmount > 0 ? fmtMoney(ms.ourPayable) : '—'}</td>
+        <td>${wat > 0 ? fmtMoney(wat) : '—'}</td>
+        <td>${paidCnt} / ${mElec.length}</td>
+      </tr>`;
+  }).join('') : '<tr><td colspan="7" style="text-align:center; padding:14px;" class="muted-txt">No billing history yet.</td></tr>';
+}
+
+function renderAnalyticsIndividual(monthsAsc) {
+  const pillsEl = document.getElementById('anIndivPills');
+  const pills = [
+    `<button type="button" class="hh-pill ${state.analyticsTarget === 'main' ? 'active' : ''}" onclick="selectAnalyticsTarget('main')">${escHtml(state.mainHouseName)} (Main)</button>`
+  ].concat(state.households.map((h) => `
+    <button type="button" class="hh-pill ${Number(state.analyticsTarget) === Number(h.id) ? 'active' : ''}" onclick="selectAnalyticsTarget(${h.id})">
+      ${escHtml(h.household_name)}
+    </button>`));
+  pillsEl.innerHTML = pills.join('');
+
+  if (state.analyticsTarget === 'main') {
+    const rows = monthsAsc.map((m) => getMainHouseMonthSummary(m)).filter((ms) => ms.hasMain);
+    const totalShare = rows.reduce((s, r) => s + r.ourPayable, 0);
+    const paidRows = rows.filter((r) => r.status === 'paid');
+    const pendRows = rows.filter((r) => r.status !== 'paid');
+    const paidAmt = paidRows.reduce((s, r) => s + r.ourPayable, 0);
+    const pendAmt = pendRows.reduce((s, r) => s + r.ourPayable, 0);
+    const kwhRows = rows.filter((r) => r.mainKwh > 0);
+    const avgKwh = kwhRows.length ? kwhRows.reduce((s, r) => s + r.ourKwh, 0) / kwhRows.length : 0;
+    const avgRate = kwhRows.length ? kwhRows.reduce((s, r) => s + r.computedRate, 0) / kwhRows.length : 0;
+    const avgShare = rows.length ? totalShare / rows.length : 0;
+
+    document.getElementById('anIndivKpis').innerHTML = `
+      <div class="kpi kpi-accent">
+        <span class="kpi-lbl accent-txt">Lifetime Share</span>
+        <span class="kpi-val accent-txt">${fmtMoney(totalShare)}</span>
+        <span class="kpi-sub">Avg ${fmtMoney(avgShare)} / mo</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-lbl">Total Settled</span>
+        <span class="kpi-val">${fmtMoney(paidAmt)}</span>
+        <span class="kpi-sub">${paidRows.length} of ${rows.length} paid</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-lbl">Unpaid Share</span>
+        <span class="kpi-val">${fmtMoney(pendAmt)}</span>
+        <span class="kpi-sub">${pendRows.length ? pendRows.length + ' month(s) pending' : 'All settled'}</span>
+      </div>
+      <div class="kpi">
+        <span class="kpi-lbl">Avg Usage / Rate</span>
+        <span class="kpi-val">${avgKwh > 0 ? avgKwh.toFixed(1) + ' kWh' : '—'}</span>
+        <span class="kpi-sub">${avgRate > 0 ? 'Avg OEDC ' + fmtMoney(avgRate) + '/kWh' : 'Enter Main OEDC kWh'}</span>
+      </div>`;
+
+    document.getElementById('anIndivUsageTitle').textContent = `${state.mainHouseName} — Our Usage (kWh)`;
+    document.getElementById('anIndivBillTitle').textContent = `${state.mainHouseName} — Our Monthly Share (₱)`;
+    document.getElementById('anIndivHistTitle').textContent = `${state.mainHouseName} — Payment History (${rows.length})`;
+
+    const labels = rows.map((r) => formatMonthTiny(r.billing_month));
+    drawLineChart('chartIndivUsage', labels, [{
+      label: state.mainHouseName,
+      color: state.themeColor,
+      data: rows.map((r) => r.mainKwh > 0 ? r.ourKwh : null)
+    }], { unit: 'kWh', avgLine: avgKwh > 0 ? avgKwh : null, fillSingle: true });
+
+    drawGroupedBarChart('chartIndivBills', labels, [{
+      label: 'Our Share',
+      data: rows.map((r) => r.ourPayable),
+      color: (idx) => rows[idx] && rows[idx].status === 'paid' ? state.themeColor : 'rgba(255,255,255,0.28)'
+    }], '₱');
+
+    document.getElementById('anIndivTableHead').innerHTML = `
+      <tr><th>Month</th><th>OEDC Bill</th><th>OEDC Rate</th><th>Our Usage</th><th>Our Share</th><th>Status</th><th></th></tr>`;
+    const desc = [...rows].reverse();
+    document.getElementById('anIndivTableBody').innerHTML = desc.length ? desc.map((r) => {
+      const isPaid = r.status === 'paid';
+      return `
+        <tr>
+          <td style="font-weight:700; color:var(--text);">${formatMonthShort(r.billing_month)}</td>
+          <td>${fmtMoney(r.mainAmount)}</td>
+          <td>${r.computedRate > 0 ? fmtMoney(r.computedRate) : '—'}</td>
+          <td class="accent-txt">${r.mainKwh > 0 ? fmtReading(r.ourKwh) + ' kWh' : '—'}</td>
+          <td style="font-weight:700; color:var(--text);">${fmtMoney(r.ourPayable)}</td>
+          <td><span class="pill ${isPaid ? 'pill-paid' : 'pill-pending'}" style="padding:1.5px 7px; font-size:0.56rem;">${isPaid ? 'Paid' : 'Pending'}</span></td>
+          <td style="text-align:right; display:flex; gap:4px; justify-content:flex-end;">
+            <button type="button" class="btn btn-glass btn-xs" onclick="openMainJpgReport('${r.billing_month}')">JPG</button>
+            <button type="button" class="btn ${isPaid ? 'btn-glass' : 'btn-accent-soft'} btn-xs" onclick="toggleMainBillStatus('${r.billing_month}')">${isPaid ? 'Undo' : 'Paid'}</button>
+          </td>
+        </tr>`;
+    }).join('') : '<tr><td colspan="7" style="text-align:center; padding:14px;" class="muted-txt">No OEDC main bills recorded yet.</td></tr>';
+    return;
+  }
+
+  // Individual: Submeter Household
+  const hid = Number(state.analyticsTarget);
+  const hName = getHouseholdName(hid);
+  const hRecsAsc = state.billingRecords
+    .filter((r) => Number(r.household_id) === hid)
+    .sort((a, b) => a.billing_month.localeCompare(b.billing_month));
+  const elecRecs = hRecsAsc.filter(recordHasElectricity);
+
+  const totalElec = elecRecs.reduce((s, r) => s + (Number(r.amount_payable) || 0), 0);
+  const paidElec = elecRecs.filter(isElecPaid).reduce((s, r) => s + (Number(r.amount_payable) || 0), 0);
+  const unpaidElec = totalElec - paidElec;
+  const totalWater = hRecsAsc.reduce((s, r) => s + (Number(r.water_bill) || 0), 0);
+  const unpaidWater = hRecsAsc.filter((r) => recordHasWater(r) && !isWaterPaid(r)).reduce((s, r) => s + (Number(r.water_bill) || 0), 0);
+  const totalKwh = elecRecs.reduce((s, r) => s + (Number(r.kwph_consumption) || 0), 0);
+  const avgKwh = elecRecs.length ? totalKwh / elecRecs.length : 0;
+  const avgBill = elecRecs.length ? totalElec / elecRecs.length : 0;
+  const peakRec = elecRecs.length ? elecRecs.reduce((a, b) => (b.kwph_consumption > a.kwph_consumption ? b : a)) : null;
+  const lowRec = elecRecs.length ? elecRecs.reduce((a, b) => (b.kwph_consumption < a.kwph_consumption ? b : a)) : null;
+
+  document.getElementById('anIndivKpis').innerHTML = `
+    <div class="kpi kpi-accent">
+      <span class="kpi-lbl accent-txt">Lifetime Electricity</span>
+      <span class="kpi-val accent-txt">${fmtMoney(totalElec)}</span>
+      <span class="kpi-sub">Avg ${fmtMoney(avgBill)}/mo${totalWater > 0 ? ' · W ' + fmtMoney(totalWater) : ''}</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-lbl">Electricity Paid</span>
+      <span class="kpi-val">${fmtMoney(paidElec)}</span>
+      <span class="kpi-sub">${elecRecs.filter(isElecPaid).length} of ${elecRecs.length} paid</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-lbl">Unpaid Balance</span>
+      <span class="kpi-val">${fmtMoney(unpaidElec + unpaidWater)}</span>
+      <span class="kpi-sub">${unpaidWater > 0 ? `E ${fmtMoney(unpaidElec)} + W ${fmtMoney(unpaidWater)}` : 'Settled when ₱0'}</span>
+    </div>
+    <div class="kpi">
+      <span class="kpi-lbl">Avg Monthly Usage</span>
+      <span class="kpi-val">${avgKwh.toFixed(1)} kWh</span>
+      <span class="kpi-sub">${peakRec ? `Peak ${fmtReading(peakRec.kwph_consumption)} · Low ${fmtReading(lowRec.kwph_consumption)}` : 'No readings'}</span>
+    </div>`;
+
+  document.getElementById('anIndivUsageTitle').textContent = `${hName} — Monthly Usage (kWh)`;
+  document.getElementById('anIndivBillTitle').textContent = `${hName} — Monthly Electricity Bill (₱)`;
+  document.getElementById('anIndivHistTitle').textContent = `${hName} — Complete History (${hRecsAsc.length})`;
+
+  const eLabels = elecRecs.map((r) => formatMonthTiny(r.billing_month));
+  drawLineChart('chartIndivUsage', eLabels, [{
+    label: hName,
+    color: state.themeColor,
+    data: elecRecs.map((r) => Number(r.kwph_consumption))
+  }], { unit: 'kWh', avgLine: avgKwh, fillSingle: true });
+
+  drawGroupedBarChart('chartIndivBills', eLabels, [{
+    label: 'Electricity',
+    data: elecRecs.map((r) => Number(r.amount_payable)),
+    color: (idx) => elecRecs[idx] && isElecPaid(elecRecs[idx]) ? state.themeColor : 'rgba(255,255,255,0.28)'
+  }], '₱');
+
+  document.getElementById('anIndivTableHead').innerHTML = `
+    <tr><th>Month</th><th>Reading</th><th>Usage</th><th>Electricity</th><th>Water</th><th>Status</th><th></th></tr>`;
+  const desc = [...hRecsAsc].reverse();
+  document.getElementById('anIndivTableBody').innerHTML = desc.length ? desc.map((r) => {
+    const hasE = recordHasElectricity(r);
+    const hasW = recordHasWater(r);
+    const allPaid = isRecordFullyPaid(r);
+    return `
+      <tr>
+        <td style="font-weight:700; color:var(--text);">${formatMonthShort(r.billing_month)}</td>
+        <td>${hasE ? `${fmtReading(r.previous_reading)} → ${fmtReading(r.present_reading)}` : 'Water only'}</td>
+        <td class="accent-txt" style="font-weight:700;">${hasE ? fmtReading(r.kwph_consumption) + ' kWh' : '—'}</td>
+        <td style="font-weight:700; color:var(--text);">${hasE ? fmtMoney(r.amount_payable) : '—'}</td>
+        <td>${hasW ? fmtMoney(r.water_bill) : '—'}</td>
+        <td><span class="pill ${allPaid ? 'pill-paid' : 'pill-pending'}" style="padding:1.5px 7px; font-size:0.56rem;">${allPaid ? 'Settled' : 'Pending'}</span></td>
+        <td style="text-align:right;"><button type="button" class="btn btn-glass btn-xs" onclick="openJpgReport(${r.id})">JPG</button></td>
+      </tr>`;
+  }).join('') : '<tr><td colspan="7" style="text-align:center; padding:14px;" class="muted-txt">No billing records for this household yet.</td></tr>';
+}
+
+// ── 4. GLASSMORPHISM RECEIPT-STYLE JPG GENERATOR (SINGLE THEME, HISTORY + rcebs_v1.jpg + SEPARATE WATER AT BOTTOM) ──
+function roundRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawCoverImage(ctx, img, x, y, w, h) {
+  const iw = img.naturalWidth || img.width;
+  const ih = img.naturalHeight || img.height;
+  if (!iw || !ih) return;
+  const scale = Math.max(w / iw, h / ih);
+  const dw = iw * scale;
+  const dh = ih * scale;
+  ctx.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+}
+
+function drawDashedDivider(ctx, x1, x2, y) {
+  ctx.save();
+  ctx.setLineDash([8, 7]);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(x1, y);
+  ctx.lineTo(x2, y);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function ensureBgLoaded() {
+  if (bgImageCache && bgImageCache.complete && bgImageCache.naturalWidth > 0) return Promise.resolve(bgImageCache);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => { bgImageCache = img; resolve(img); };
+    img.onerror = () => resolve(null);
+    img.src = './rcebs_v1.jpg';
+  });
+}
+
+// ── Offline QR Code Generator (ISO/IEC 18004, Byte Mode, EC Level L, Versions 1-10) ──
+const RCEBS_QR_VER = [
+  null,
+  [7,  1, 19,  0, 0,  []],
+  [10, 1, 34,  0, 0,  [6, 18]],
+  [15, 1, 55,  0, 0,  [6, 22]],
+  [20, 1, 80,  0, 0,  [6, 26]],
+  [26, 1, 108, 0, 0,  [6, 30]],
+  [18, 2, 68,  0, 0,  [6, 34]],
+  [20, 2, 78,  0, 0,  [6, 22, 38]],
+  [24, 2, 97,  0, 0,  [6, 24, 42]],
+  [30, 2, 116, 0, 0,  [6, 26, 46]],
+  [18, 2, 68,  2, 69, [6, 28, 50]]
+];
+
+function generateQrMatrix(text) {
+  const GF_EXP = new Uint8Array(512);
+  const GF_LOG = new Uint8Array(256);
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    GF_EXP[i] = x;
+    GF_LOG[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11D;
+  }
+  for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+
+  const gfMul = (a, b) => (a && b) ? GF_EXP[GF_LOG[a] + GF_LOG[b]] : 0;
+  const rsEncode = (data, ecLen) => {
+    let poly = [1];
+    for (let i = 0; i < ecLen; i++) {
+      const nxt = new Array(poly.length + 1).fill(0);
+      const fac = GF_EXP[i];
+      for (let j = 0; j < poly.length; j++) {
+        nxt[j] ^= poly[j];
+        nxt[j + 1] ^= gfMul(poly[j], fac);
+      }
+      poly = nxt;
+    }
+    const rem = data.concat(new Array(ecLen).fill(0));
+    for (let i = 0; i < data.length; i++) {
+      const coef = rem[i];
+      if (coef) {
+        for (let j = 1; j < poly.length; j++) rem[i + j] ^= gfMul(poly[j], coef);
+      }
+    }
+    return rem.slice(data.length);
+  };
+
+  let raw = Array.from(new TextEncoder().encode(String(text || '')));
+  let ver = 0;
+  for (let v = 1; v <= 10; v++) {
+    const [, g1b, g1d, g2b, g2d] = RCEBS_QR_VER[v];
+    const capBits = (g1b * g1d + g2b * g2d) * 8;
+    const needBits = 4 + (v <= 9 ? 8 : 16) + raw.length * 8;
+    if (needBits <= capBits) { ver = v; break; }
+  }
+  if (!ver) { ver = 10; raw = raw.slice(0, 271); }
+
+  const [ecLen, g1b, g1d, g2b, g2d, align] = RCEBS_QR_VER[ver];
+  const capBytes = g1b * g1d + g2b * g2d;
+  const ccBits = ver <= 9 ? 8 : 16;
+
+  const bits = [];
+  const pushBits = (val, n) => { for (let k = n - 1; k >= 0; k--) bits.push((val >> k) & 1); };
+  pushBits(0b0100, 4);
+  pushBits(raw.length, ccBits);
+  raw.forEach((b) => pushBits(b, 8));
+  pushBits(0, Math.min(4, capBytes * 8 - bits.length));
+  while (bits.length % 8 !== 0) bits.push(0);
+
+  const codewords = [];
+  for (let i = 0; i < bits.length; i += 8) {
+    let b = 0;
+    for (let j = 0; j < 8; j++) b = (b << 1) | bits[i + j];
+    codewords.push(b);
+  }
+  for (let pi = 0; codewords.length < capBytes; pi++) codewords.push(pi & 1 ? 0x11 : 0xEC);
+
+  const dataBlocks = [], ecBlocks = [];
+  let ptr = 0;
+  for (let i = 0; i < g1b; i++) {
+    const blk = codewords.slice(ptr, ptr + g1d); ptr += g1d;
+    dataBlocks.push(blk); ecBlocks.push(rsEncode(blk, ecLen));
+  }
+  for (let i = 0; i < g2b; i++) {
+    const blk = codewords.slice(ptr, ptr + g2d); ptr += g2d;
+    dataBlocks.push(blk); ecBlocks.push(rsEncode(blk, ecLen));
+  }
+
+  const finalBytes = [];
+  const maxD = Math.max(...dataBlocks.map((b) => b.length));
+  for (let i = 0; i < maxD; i++) dataBlocks.forEach((b) => { if (i < b.length) finalBytes.push(b[i]); });
+  for (let i = 0; i < ecLen; i++) ecBlocks.forEach((b) => finalBytes.push(b[i]));
+
+  const size = ver * 4 + 17;
+  const mat = Array.from({ length: size }, () => new Uint8Array(size));
+  const isFunc = Array.from({ length: size }, () => new Uint8Array(size));
+  const setFunc = (r, c, v) => { if (r >= 0 && r < size && c >= 0 && c < size) { mat[r][c] = v ? 1 : 0; isFunc[r][c] = 1; } };
+
+  [[0, 0], [0, size - 7], [size - 7, 0]].forEach(([fr, fc]) => {
+    for (let dr = -1; dr <= 7; dr++) {
+      for (let dc = -1; dc <= 7; dc++) {
+        const inO = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+        setFunc(fr + dr, fc + dc, inO && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4)));
+      }
+    }
+  });
+  align.forEach((ar) => align.forEach((ac) => {
+    if (isFunc[ar][ac]) return;
+    for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) setFunc(ar + dr, ac + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
+  }));
+  for (let i = 8; i < size - 8; i++) { setFunc(6, i, i % 2 === 0); setFunc(i, 6, i % 2 === 0); }
+  setFunc(size - 8, 8, 1);
+
+  for (let i = 0; i < 9; i++) { if (!isFunc[8][i]) setFunc(8, i, 0); if (!isFunc[i][8]) setFunc(i, 8, 0); }
+  for (let i = 0; i < 8; i++) { setFunc(8, size - 1 - i, 0); setFunc(size - 1 - i, 8, 0); }
+
+  if (ver >= 7) {
+    let rem = ver << 12;
+    for (let i = 5; i >= 0; i--) if (rem & (1 << (i + 12))) rem ^= (0x1F25 << i);
+    const vb = (ver << 12) | rem;
+    for (let i = 0; i < 18; i++) {
+      const bit = (vb >> i) & 1;
+      const a = size - 11 + (i % 3), b = Math.floor(i / 3);
+      setFunc(a, b, bit); setFunc(b, a, bit);
+    }
+  }
+
+  const stream = [];
+  finalBytes.forEach((byte) => { for (let k = 7; k >= 0; k--) stream.push((byte >> k) & 1); });
+  let bi = 0, up = true;
+  for (let col = size - 1; col > 0; col -= 2) {
+    if (col === 6) col--;
+    for (let step = 0; step < size; step++) {
+      const r = up ? (size - 1 - step) : step;
+      for (let dc = 0; dc >= -1; dc--) {
+        const c = col + dc;
+        if (!isFunc[r][c]) mat[r][c] = bi < stream.length ? stream[bi++] : 0;
+      }
+    }
+    up = !up;
+  }
+
+  const maskFn = [
+    (r, c) => (r + c) % 2 === 0,
+    (r) => r % 2 === 0,
+    (r, c) => c % 3 === 0,
+    (r, c) => (r + c) % 3 === 0,
+    (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+    (r, c) => ((r * c) % 2) + ((r * c) % 3) === 0,
+    (r, c) => (((r * c) % 2) + ((r * c) % 3)) % 2 === 0,
+    (r, c) => (((r + c) % 2) + ((r * c) % 3)) % 2 === 0
+  ];
+  const c1 = [[8,0],[8,1],[8,2],[8,3],[8,4],[8,5],[8,7],[8,8],[7,8],[5,8],[4,8],[3,8],[2,8],[1,8],[0,8]];
+  const c2 = [[size-1,8],[size-2,8],[size-3,8],[size-4,8],[size-5,8],[size-6,8],[size-7,8],[8,size-8],[8,size-7],[8,size-6],[8,size-5],[8,size-4],[8,size-3],[8,size-2],[8,size-1]];
+
+  let bestMat = null, bestPen = 1e9;
+  for (let m = 0; m < 8; m++) {
+    const g = mat.map((row) => Uint8Array.from(row));
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) if (!isFunc[r][c] && maskFn[m](r, c)) g[r][c] ^= 1;
+    }
+    const fd = (0b01 << 3) | m;
+    let rem = fd << 10;
+    for (let i = 4; i >= 0; i--) if (rem & (1 << (i + 10))) rem ^= (0x537 << i);
+    const fb = ((fd << 10) | rem) ^ 0x5412;
+    for (let i = 0; i < 15; i++) {
+      const bit = (fb >> (14 - i)) & 1;
+      g[c1[i][0]][c1[i][1]] = bit;
+      g[c2[i][0]][c2[i][1]] = bit;
+    }
+
+    let pen = 0, dark = 0;
+    for (let r = 0; r < size; r++) {
+      let run = 1;
+      for (let c = 0; c < size; c++) {
+        dark += g[r][c];
+        if (c > 0) {
+          if (g[r][c] === g[r][c - 1]) { run++; if (run === 5) pen += 3; else if (run > 5) pen += 1; } else run = 1;
+        }
+      }
+    }
+    for (let c = 0; c < size; c++) {
+      let run = 1;
+      for (let r = 1; r < size; r++) {
+        if (g[r][c] === g[r - 1][c]) { run++; if (run === 5) pen += 3; else if (run > 5) pen += 1; } else run = 1;
+      }
+    }
+    for (let r = 0; r < size - 1; r++) {
+      for (let c = 0; c < size - 1; c++) {
+        const s = g[r][c] + g[r][c + 1] + g[r + 1][c] + g[r + 1][c + 1];
+        if (s === 0 || s === 4) pen += 3;
+      }
+    }
+    pen += Math.floor(Math.abs(Math.floor((dark * 100) / (size * size)) - 50) / 5) * 10;
+    if (pen < bestPen) { bestPen = pen; bestMat = g; }
+  }
+  return bestMat;
+}
+
+// ── Offline Code 128B Barcode Generator (ISO/IEC 15417) ──
+const RCEBS_CODE128 = [
+  '212222','222122','222221','121223','121322','131222','122213','122312','132212','221213',
+  '221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
+  '221231','213212','223112','312131','311222','321122','321221','312212','322112','322211',
+  '212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
+  '231113','231311','112133','112331','132131','113123','113321','133121','313121','211331',
+  '231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
+  '314111','221411','431111','111224','111422','121124','121421','141122','141221','112214',
+  '112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
+  '111242','121142','121241','114212','124112','124211','411212','421112','421211','212141',
+  '214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
+  '114131','311141','411131','211412','211214','211232','2331112'
+];
+
+function encodeCode128B(text) {
+  const codes = [104]; // Start B
+  let checksum = 104;
+  let pos = 1;
+  for (const ch of String(text || '')) {
+    const val = ch.charCodeAt(0) - 32;
+    if (val >= 0 && val <= 94) {
+      codes.push(val);
+      checksum += pos * val;
+      pos++;
+    }
+  }
+  codes.push(checksum % 103);
+  codes.push(106); // Stop
+  const bits = [];
+  codes.forEach((code) => {
+    const pat = RCEBS_CODE128[code];
+    for (let i = 0; i < pat.length; i++) {
+      const bit = i % 2 === 0 ? 1 : 0;
+      const rep = parseInt(pat[i], 10);
+      for (let k = 0; k < rep; k++) bits.push(bit);
+    }
+  });
+  return bits;
+}
+
+function drawReceiptPath(ctx, x, y, w, bodyBottom, topR, toothH, numTeeth) {
+  ctx.beginPath();
+  ctx.moveTo(x + topR, y);
+  ctx.lineTo(x + w - topR, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + topR);
+  ctx.lineTo(x + w, bodyBottom);
+  const toothW = w / numTeeth;
+  for (let i = 0; i < numTeeth; i++) {
+    const rx = x + w - i * toothW;
+    ctx.lineTo(rx - toothW / 2, bodyBottom + toothH);
+    ctx.lineTo(rx - toothW, bodyBottom);
+  }
+  ctx.lineTo(x, y + topR);
+  ctx.quadraticCurveTo(x, y, x + topR, y);
+  ctx.closePath();
+}
+
+function fmtPlainNum(n) {
+  const v = Number(n) || 0;
+  return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+async function generateHouseholdJpgBlob(record) {
+  const bgImg = await ensureBgLoaded();
+  return new Promise((resolve) => {
+    const W = 1000;
+    const cardX = 40, cardY = 40;
+    const cardW = W - cardX * 2;
+    const innerL = 82;
+    const innerR = W - 82;
+    const innerW = innerR - innerL;
+    const midX = W / 2;
+
+    // 3/4 centered width for breakdown, history, and Subic Water
+    const threeQW = Math.round(innerW * 0.75);
+    const tL = Math.round((W - threeQW) / 2);
+    const tR = tL + threeQW;
+
+    const DARK_BLUE = '#123472';
+    const BLACK = '#000000';
+    const CARD_GRAY = '#e0e4ea';
+    const DASH_GR = '#969ca5';
+    const DIV_GR = '#cdd2da';
+    const FOOTER_GR = '#cdd1d6';
+
+    const hName = getHouseholdName(record.household_id);
+    const hasElec = recordHasElectricity(record);
+    const waterAmt = Math.max(0, Number(record.water_bill) || 0);
+    const hasWater = waterAmt > 0;
+    const billingMonthLabel = getPrevMonthStr(record.billing_month);
+
+    // Recent History starts at PREVIOUS month (skips current billing date month)
+    const history = hasElec ? state.billingRecords
+      .filter((r) => Number(r.household_id) === Number(record.household_id) && r.billing_month < record.billing_month && recordHasElectricity(r))
+      .sort((a, b) => b.billing_month.localeCompare(a.billing_month))
+      .slice(0, 5) : [];
+    const histRows = history.length;
+
+    // 100% Offline Plain-Text QR Payload (NO Billing Month)
+    const qrLines = [
+      'RCEBS BILLING STATEMENT',
+      `Household: ${hName.toUpperCase()}`,
+      `Billing Date: ${formatMonthLong(record.billing_month).toUpperCase()}`
+    ];
+    if (hasElec) {
+      qrLines.push(`Pres: ${fmtReading(record.present_reading)} kWh | Prev: ${fmtReading(record.previous_reading)} kWh`);
+      qrLines.push(`Usage: ${fmtReading(record.kwph_consumption)} kWh @ PHP ${Number(record.kwph_fare).toFixed(2)}/kWh`);
+      qrLines.push(`Electricity: PHP ${Number(record.amount_payable).toFixed(2)} (${isElecPaid(record) ? 'PAID' : 'PENDING'})`);
+    }
+    if (hasWater) {
+      qrLines.push(`Subic Water: PHP ${waterAmt.toFixed(2)} (${isWaterPaid(record) ? 'PAID' : 'PENDING'})`);
+    }
+    const qrMat = generateQrMatrix(qrLines.join('\n'));
+    const qrSz = qrMat.length;
+    const qrQuiet = 3;
+    const qrMod = 4;
+    const qrPx = (qrSz + qrQuiet * 2) * qrMod;
+
+    const cleanTag = sanitizeFilePart(hName).toUpperCase().slice(0, 10);
+    const ymTag = String(record.billing_month || '').replace('-', '');
+    const barcodeText = `RCEBS-${ymTag}-${cleanTag}`;
+    const bcBits = encodeCode128B(barcodeText);
+
+    // Vertical Layout Calculations (Auto-Height)
+    const headerDivY = 328;
+    const hhLblY = 374;
+    const hhValY = 434;
+    const cardsTop = 476;
+    const boxGap = 18;
+    const boxH = 166;
+    const heroH = Math.max(236, qrPx + 28);
+    const heroY = hasElec ? (cardsTop + 2 * (boxH + boxGap)) : cardsTop;
+    const cardsBottom = heroY + heroH;
+
+    // Breakdown: Present comes first before Previous
+    const breakdown = hasElec ? [
+      { lbl: 'Present', val: fmtReading(record.present_reading), bold: false },
+      { lbl: 'Previous', val: fmtReading(record.previous_reading), bold: false },
+      { lbl: 'Consumption', val: fmtReading(record.kwph_consumption), bold: false },
+      { lbl: 'kWh Rate', val: fmtPlainNum(record.kwph_fare), bold: false },
+      { lbl: 'Total', val: fmtPlainNum(record.amount_payable), bold: true }
+    ] : [];
+
+    const bdRowH = 50;
+    const histRowH = 48;
+
+    let curY = cardsBottom;
+    let dash1Y = 0, bdStartY = 0;
+    let dash2Y = 0, histStartY = 0;
+    let dash3Y = 0, waterY = 0;
+
+    if (hasElec) {
+      dash1Y = curY + 46;
+      bdStartY = dash1Y + 48;
+      curY = bdStartY + (breakdown.length - 1) * bdRowH + 22;
+
+      if (histRows > 0) {
+        dash2Y = curY + 34;
+        histStartY = dash2Y + 48;
+        curY = histStartY + (histRows - 1) * histRowH + 22;
+      }
+    }
+
+    if (hasWater) {
+      dash3Y = curY + (hasElec ? 34 : 46);
+      waterY = dash3Y + 50;
+      curY = waterY + 24;
+    }
+
+    const dash4Y = curY + 34;
+    const remStartY = dash4Y + 44;
+    const remLines = [
+      'REMINDER: Pay bills on time to avoid disconnection.',
+      'Bill is due on the 12th day of the month. Please keep this',
+      'statement as your official copy and contact us for confirmation.'
+    ];
+    const remEndY = remStartY + (remLines.length - 1) * 32 + 16;
+
+    const bcTopY = remEndY + 34;
+    const bcH = 84;
+    const bcLblY = bcTopY + bcH + 24;
+
+    const footerY = bcLblY + 44;
+    const toothH = 26;
+    const cardBodyBottom = footerY + 18;
+    const H = cardBodyBottom + toothH + 40;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    const drawBrokenLine = (yPos) => {
+      ctx.save();
+      ctx.setLineDash([18, 12]);
+      ctx.strokeStyle = DASH_GR;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(innerL, yPos);
+      ctx.lineTo(innerR, yPos);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    // 1. Background: rcebs_v1.jpg with rich dark shade
+    ctx.fillStyle = '#07090e';
+    ctx.fillRect(0, 0, W, H);
+    if (bgImg) {
+      drawCoverImage(ctx, bgImg, 0, 0, W, H);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.57)';
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // 2. Pure White Receipt Paper (62px curved top + serrated tape-cutter bottom)
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetY = 12;
+    drawReceiptPath(ctx, cardX, cardY, cardW, cardBodyBottom, 62, toothH, 23);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
+
+    // 2b. Tiled Diagonal "RCEBS" Watermark clipped strictly inside receipt paper (~5.5% opacity)
+    ctx.save();
+    drawReceiptPath(ctx, cardX, cardY, cardW, cardBodyBottom, 62, toothH, 23);
+    ctx.clip();
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(-28 * Math.PI / 180);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.055)';
+    ctx.font = '800 44px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    const span = Math.ceil(Math.hypot(W, H)) + 200;
+    for (let wy = -span; wy <= span; wy += 128) {
+      const rowShift = ((Math.round(wy / 128) & 1) ? 108 : 0);
+      for (let wx = -span; wx <= span; wx += 216) {
+        ctx.fillText('RCEBS', wx + rowShift, wy);
+      }
+    }
+    ctx.restore();
+    ctx.textAlign = 'left';
+
+    // 3. Official 5-Line Header (Centered, ALL BLACK)
+    ctx.textAlign = 'center';
+    ctx.fillStyle = BLACK;
+    ctx.font = '800 82px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('RCEBS', midX, 152);
+
+    ctx.font = '700 27px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('Rodriguez Compound Billing Statement', midX, 198);
+
+    ctx.font = '400 22px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('Old Cabalan, Olongapo City', midX, 234);
+    ctx.fillText('Zambales, Philippines 2200', midX, 264);
+    ctx.fillText('Contact No. (+63) 910-069-3347', midX, 294);
+    ctx.textAlign = 'left';
+
+    ctx.strokeStyle = DIV_GR;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(innerL, headerDivY);
+    ctx.lineTo(innerR, headerDivY);
+    ctx.stroke();
+
+    // 4. Household & Billing Date (Bold UPPERCASE, ALL BLACK, identical size)
+    ctx.fillStyle = BLACK;
+    ctx.font = '700 21px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('HOUSEHOLD', innerL, hhLblY);
+    ctx.textAlign = 'right';
+    ctx.fillText('BILLING DATE', innerR, hhLblY);
+    ctx.textAlign = 'left';
+
+    let hhFs = 46;
+    const hhUpper = hName.toUpperCase();
+    const bdUpper = formatMonthLong(record.billing_month).toUpperCase();
+    while (hhFs > 28) {
+      ctx.font = `800 ${hhFs}px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      if (ctx.measureText(hhUpper).width + ctx.measureText(bdUpper).width <= innerW - 28) break;
+      hhFs -= 2;
+    }
+    ctx.fillText(hhUpper, innerL, hhValY);
+    ctx.textAlign = 'right';
+    ctx.fillText(bdUpper, innerR, hhValY);
+    ctx.textAlign = 'left';
+
+    // 5. Darker Gray 2x2 Cards (Present on left, Previous on right)
+    if (hasElec) {
+      const boxW = (innerW - boxGap) / 2;
+      const cells = [
+        { label: 'PRESENT READING', val: fmtReading(record.present_reading), unit: 'kWh' },
+        { label: 'PREVIOUS READING', val: fmtReading(record.previous_reading), unit: 'kWh' },
+        { label: 'TOTAL CONSUMPTION', val: fmtReading(record.kwph_consumption), unit: 'kWh' },
+        { label: 'RATE PER kWh', val: fmtMoney(record.kwph_fare), unit: '/ kWh' }
+      ];
+
+      cells.forEach((c, idx) => {
+        const col = idx % 2;
+        const row = Math.floor(idx / 2);
+        const cx = innerL + col * (boxW + boxGap);
+        const cy = cardsTop + row * (boxH + boxGap);
+
+        roundRectPath(ctx, cx, cy, boxW, boxH, 20);
+        ctx.fillStyle = CARD_GRAY;
+        ctx.fill();
+
+        ctx.fillStyle = BLACK;
+        ctx.font = '700 21px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillText(c.label, cx + 26, cy + 48);
+
+        ctx.font = '800 56px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillText(c.val, cx + 26, cy + 132);
+
+        const vw = ctx.measureText(c.val).width;
+        ctx.font = '700 27px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.fillText(' ' + c.unit, cx + 30 + vw, cy + 132);
+      });
+    }
+
+    // Amount Payable Card: Darker gray fill + Dark Blue outline & amount + borderless QR code INSIDE right side
+    roundRectPath(ctx, innerL, heroY, innerW, heroH, 22);
+    ctx.fillStyle = CARD_GRAY;
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = DARK_BLUE;
+    ctx.stroke();
+
+    ctx.fillStyle = BLACK;
+    ctx.font = '700 24px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(hasElec ? 'AMOUNT PAYABLE' : 'SUBIC WATER BILL', innerL + 30, heroY + 62);
+
+    const amtText = fmtMoney(hasElec ? record.amount_payable : waterAmt);
+    const maxAmtW = innerW - qrPx - 76;
+    let amtFs = 90;
+    ctx.fillStyle = DARK_BLUE;
+    while (amtFs > 46) {
+      ctx.font = `900 ${amtFs}px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      if (ctx.measureText(amtText).width <= maxAmtW) break;
+      amtFs -= 4;
+    }
+    ctx.fillText(amtText, innerL + 30, heroY + 174);
+
+    // Borderless Offline QR Code directly inside right side of Amount Payable card
+    const qrX0 = innerR - qrPx - 16;
+    const qrY0 = heroY + Math.round((heroH - qrPx) / 2);
+    ctx.fillStyle = BLACK;
+    for (let r = 0; r < qrSz; r++) {
+      for (let c = 0; c < qrSz; c++) {
+        if (qrMat[r][c]) {
+          ctx.fillRect(qrX0 + (c + qrQuiet) * qrMod, qrY0 + (r + qrQuiet) * qrMod, qrMod, qrMod);
+        }
+      }
+    }
+
+    // 6. Broken Line 1 + 3/4-Width Breakdown (Present first, NO dots, NO ₱, NO kWh)
+    if (hasElec) {
+      drawBrokenLine(dash1Y);
+      breakdown.forEach((row, idx) => {
+        const ry = bdStartY + idx * bdRowH;
+        ctx.fillStyle = BLACK;
+        ctx.font = `${row.bold ? '700' : '400'} ${row.bold ? 29 : 27}px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+        ctx.textAlign = 'left';
+        ctx.fillText(row.lbl, tL, ry);
+        ctx.textAlign = 'right';
+        ctx.fillText(row.val, tR, ry);
+      });
+      ctx.textAlign = 'left';
+
+      // 7. Broken Line 2 + 3/4-Width Recent History (starts PREVIOUS month, ALL CAPS, NO dots, NO ₱)
+      if (histRows > 0) {
+        drawBrokenLine(dash2Y);
+        history.forEach((hr, idx) => {
+          const ry = histStartY + idx * histRowH;
+          ctx.fillStyle = BLACK;
+          ctx.font = '400 26px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          ctx.textAlign = 'left';
+          ctx.fillText(formatMonthLong(hr.billing_month).toUpperCase(), tL, ry);
+          ctx.textAlign = 'right';
+          ctx.fillText(fmtPlainNum(hr.amount_payable), tR, ry);
+        });
+        ctx.textAlign = 'left';
+      }
+    }
+
+    // 8. Broken Line 3 + 3/4-Width Subic Water Bill (NO dots, NO ₱ — hidden completely when none)
+    if (hasWater) {
+      drawBrokenLine(dash3Y);
+      ctx.fillStyle = BLACK;
+      ctx.font = '700 27px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('SUBIC WATER BILL', tL, waterY);
+      ctx.textAlign = 'right';
+      ctx.fillText(fmtPlainNum(waterAmt), tR, waterY);
+      ctx.textAlign = 'left';
+    }
+
+    // 9. Broken Line 4 + Centered Reminder Note
+    drawBrokenLine(dash4Y);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = BLACK;
+    remLines.forEach((line, idx) => {
+      ctx.font = `${idx === 0 ? '700' : '400'} ${idx === 0 ? 21 : 20}px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.fillText(line, midX, remStartY + idx * 32);
+    });
+
+    // 10. Real Code 128B Barcode centered at bottom
+    const bcModW = Math.min(3.6, (threeQW - 20) / bcBits.length);
+    const bcDrawW = bcBits.length * bcModW;
+    const bcX0 = (W - bcDrawW) / 2;
+    ctx.fillStyle = BLACK;
+    for (let i = 0; i < bcBits.length; i++) {
+      if (bcBits[i]) {
+        const x0 = Math.round(bcX0 + i * bcModW);
+        const x1 = Math.max(x0 + 1, Math.round(bcX0 + (i + 1) * bcModW));
+        ctx.fillRect(x0, bcTopY, x1 - x0, bcH);
+      }
+    }
+    ctx.font = '400 17px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(barcodeText, midX, bcLblY);
+    ctx.textAlign = 'left';
+
+    // 11. Ultra-subtle tiny ALL CAPS Footer right above serrated bottom
+    const genStr = new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }).toUpperCase();
+    ctx.fillStyle = FOOTER_GR;
+    ctx.font = '400 9.5px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(`GENERATED: ${genStr}`, innerL, footerY);
+    ctx.textAlign = 'right';
+    ctx.fillText(`BILLING MONTH: ${formatMonthLong(billingMonthLabel).toUpperCase()}`, innerR, footerY);
+    ctx.textAlign = 'left';
+
+    canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.96);
+  });
+}
+
+
+async function generateMainHouseJpgBlob(month) {
+  const bgImg = await ensureBgLoaded();
+  return new Promise((resolve) => {
+    const W = 1000;
+    const cardX = 40, cardY = 40;
+    const cardW = W - cardX * 2;
+    const innerL = 82;
+    const innerR = W - 82;
+    const innerW = innerR - innerL;
+    const midX = W / 2;
+
+    // 3/4 centered width for breakdown & history (identical to submeter receipt)
+    const threeQW = Math.round(innerW * 0.75);
+    const tL = Math.round((W - threeQW) / 2);
+    const tR = tL + threeQW;
+
+    const DARK_BLUE = '#123472';
+    const BLACK = '#000000';
+    const CARD_GRAY = '#e0e4ea';
+    const DASH_GR = '#969ca5';
+    const DIV_GR = '#cdd2da';
+    const FOOTER_GR = '#cdd1d6';
+
+    const mainSum = getMainHouseMonthSummary(month);
+    const mainName = state.mainHouseName || 'Main House';
+    const billingMonthLabel = getPrevMonthStr(month);
+
+    // Submeter household electricity bills for this month (sorted alphabetically)
+    const subElecRows = state.billingRecords
+      .filter((r) => r.billing_month === month && recordHasElectricity(r))
+      .sort((a, b) => getHouseholdName(a.household_id).localeCompare(getHouseholdName(b.household_id)))
+      .map((r) => ({
+        lbl: getHouseholdName(r.household_id),
+        val: fmtPlainNum(r.amount_payable),
+        rawAmt: Number(r.amount_payable) || 0,
+        bold: false
+      }));
+
+    // Breakdown: First OEDC Main Bill -> each household bill -> Total (our share, no minus operator!)
+    const breakdown = [
+      { lbl: 'OEDC Main Bill', val: fmtPlainNum(mainSum.mainAmount), bold: false },
+      ...subElecRows,
+      { lbl: 'Total', val: fmtPlainNum(mainSum.ourPayable), bold: true }
+    ];
+
+    // Previous months history for Main House (starts from previous month, skips current month)
+    const history = Object.keys(state.mainBills)
+      .filter((m) => m && m < month)
+      .sort((a, b) => b.localeCompare(a))
+      .map((m) => getMainHouseMonthSummary(m))
+      .filter((ms) => ms.hasMain)
+      .slice(0, 5);
+    const histRows = history.length;
+
+    // 100% Offline Plain-Text QR Payload (NO Billing Month)
+    const qrLines = [
+      'RCEBS BILLING STATEMENT',
+      `Household: ${mainName.toUpperCase()}`,
+      `Billing Date: ${formatMonthLong(month).toUpperCase()}`,
+      `OEDC Main Bill: PHP ${Number(mainSum.mainAmount).toFixed(2)}`
+    ];
+    subElecRows.forEach((sr) => {
+      qrLines.push(`${sr.lbl}: PHP ${sr.rawAmt.toFixed(2)}`);
+    });
+    qrLines.push(`Total: PHP ${Number(mainSum.ourPayable).toFixed(2)} (${mainSum.status === 'paid' ? 'PAID' : 'PENDING'})`);
+
+    const qrMat = generateQrMatrix(qrLines.join('\n'));
+    const qrSz = qrMat.length;
+    const qrQuiet = 3;
+    const qrMod = 4;
+    const qrPx = (qrSz + qrQuiet * 2) * qrMod;
+
+    const cleanTag = sanitizeFilePart(mainName).toUpperCase().slice(0, 10);
+    const ymTag = String(month || '').replace('-', '');
+    const barcodeText = `RCEBS-${ymTag}-${cleanTag}`;
+    const bcBits = encodeCode128B(barcodeText);
+
+    // Vertical Layout (Auto-Height): Directly Amount Payable card after Name & Billing Date!
+    const headerDivY = 328;
+    const hhLblY = 374;
+    const hhValY = 434;
+    const heroY = 476;
+    const heroH = Math.max(236, qrPx + 28);
+    const cardsBottom = heroY + heroH;
+
+    const bdRowH = 50;
+    const histRowH = 48;
+
+    const dash1Y = cardsBottom + 46;
+    const bdStartY = dash1Y + 48;
+    let curY = bdStartY + (breakdown.length - 1) * bdRowH + 22;
+
+    let dash2Y = 0, histStartY = 0;
+    if (histRows > 0) {
+      dash2Y = curY + 34;
+      histStartY = dash2Y + 48;
+      curY = histStartY + (histRows - 1) * histRowH + 22;
+    }
+
+    const dash4Y = curY + 34;
+    const remStartY = dash4Y + 44;
+    const remLines = [
+      'REMINDER: Pay bills on time to avoid disconnection.',
+      'Bill is due on the 12th day of the month. Please keep this',
+      'statement as your official copy and contact us for confirmation.'
+    ];
+    const remEndY = remStartY + (remLines.length - 1) * 32 + 16;
+
+    const bcTopY = remEndY + 34;
+    const bcH = 84;
+    const bcLblY = bcTopY + bcH + 24;
+
+    const footerY = bcLblY + 44;
+    const toothH = 26;
+    const cardBodyBottom = footerY + 18;
+    const H = cardBodyBottom + toothH + 40;
+
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+
+    const drawBrokenLine = (yPos) => {
+      ctx.save();
+      ctx.setLineDash([18, 12]);
+      ctx.strokeStyle = DASH_GR;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(innerL, yPos);
+      ctx.lineTo(innerR, yPos);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    // 1. Background: rcebs_v1.jpg with rich dark shade
+    ctx.fillStyle = '#07090e';
+    ctx.fillRect(0, 0, W, H);
+    if (bgImg) {
+      drawCoverImage(ctx, bgImg, 0, 0, W, H);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.57)';
+      ctx.fillRect(0, 0, W, H);
+    }
+
+    // 2. Pure White Receipt Paper (62px curved top + serrated tape-cutter bottom)
+    ctx.save();
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
+    ctx.shadowBlur = 32;
+    ctx.shadowOffsetY = 12;
+    drawReceiptPath(ctx, cardX, cardY, cardW, cardBodyBottom, 62, toothH, 23);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
+
+    // 2b. Tiled Diagonal "RCEBS" Watermark clipped inside receipt paper (~5.5% opacity)
+    ctx.save();
+    drawReceiptPath(ctx, cardX, cardY, cardW, cardBodyBottom, 62, toothH, 23);
+    ctx.clip();
+    ctx.translate(W / 2, H / 2);
+    ctx.rotate(-28 * Math.PI / 180);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.055)';
+    ctx.font = '800 44px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    const span = Math.ceil(Math.hypot(W, H)) + 200;
+    for (let wy = -span; wy <= span; wy += 128) {
+      const rowShift = ((Math.round(wy / 128) & 1) ? 108 : 0);
+      for (let wx = -span; wx <= span; wx += 216) {
+        ctx.fillText('RCEBS', wx + rowShift, wy);
+      }
+    }
+    ctx.restore();
+    ctx.textAlign = 'left';
+
+    // 3. Official 5-Line Header (Centered, ALL BLACK)
+    ctx.textAlign = 'center';
+    ctx.fillStyle = BLACK;
+    ctx.font = '800 82px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('RCEBS', midX, 152);
+
+    ctx.font = '700 27px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('Rodriguez Compound Billing Statement', midX, 198);
+
+    ctx.font = '400 22px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('Old Cabalan, Olongapo City', midX, 234);
+    ctx.fillText('Zambales, Philippines 2200', midX, 264);
+    ctx.fillText('Contact No. (+63) 910-069-3347', midX, 294);
+    ctx.textAlign = 'left';
+
+    ctx.strokeStyle = DIV_GR;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(innerL, headerDivY);
+    ctx.lineTo(innerR, headerDivY);
+    ctx.stroke();
+
+    // 4. Household & Billing Date (Bold UPPERCASE, ALL BLACK, identical size)
+    ctx.fillStyle = BLACK;
+    ctx.font = '700 21px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('HOUSEHOLD', innerL, hhLblY);
+    ctx.textAlign = 'right';
+    ctx.fillText('BILLING DATE', innerR, hhLblY);
+    ctx.textAlign = 'left';
+
+    let mHhFs = 46;
+    const mHhUpper = mainName.toUpperCase();
+    const mBdUpper = formatMonthLong(month).toUpperCase();
+    while (mHhFs > 28) {
+      ctx.font = `800 ${mHhFs}px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      if (ctx.measureText(mHhUpper).width + ctx.measureText(mBdUpper).width <= innerW - 28) break;
+      mHhFs -= 2;
+    }
+    ctx.fillText(mHhUpper, innerL, hhValY);
+    ctx.textAlign = 'right';
+    ctx.fillText(mBdUpper, innerR, hhValY);
+    ctx.textAlign = 'left';
+
+    // 5. Directly Amount Payable Card (NO 2x2 meter boxes — Darker gray + Dark Blue outline & price + borderless QR inside right side)
+    roundRectPath(ctx, innerL, heroY, innerW, heroH, 22);
+    ctx.fillStyle = CARD_GRAY;
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = DARK_BLUE;
+    ctx.stroke();
+
+    ctx.fillStyle = BLACK;
+    ctx.font = '700 24px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText('AMOUNT PAYABLE', innerL + 30, heroY + 62);
+
+    const mainAmtText = fmtMoney(mainSum.ourPayable);
+    const maxMainAmtW = innerW - qrPx - 76;
+    let mainAmtFs = 90;
+    ctx.fillStyle = DARK_BLUE;
+    while (mainAmtFs > 46) {
+      ctx.font = `900 ${mainAmtFs}px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      if (ctx.measureText(mainAmtText).width <= maxMainAmtW) break;
+      mainAmtFs -= 4;
+    }
+    ctx.fillText(mainAmtText, innerL + 30, heroY + 174);
+
+    const qrX0 = innerR - qrPx - 16;
+    const qrY0 = heroY + Math.round((heroH - qrPx) / 2);
+    ctx.fillStyle = BLACK;
+    for (let r = 0; r < qrSz; r++) {
+      for (let c = 0; c < qrSz; c++) {
+        if (qrMat[r][c]) {
+          ctx.fillRect(qrX0 + (c + qrQuiet) * qrMod, qrY0 + (r + qrQuiet) * qrMod, qrMod, qrMod);
+        }
+      }
+    }
+
+    // 6. Broken Line 1 + 3/4-Width Breakdown (OEDC Main Bill -> Each Household -> Total, NO minus operator, NO dots, NO ₱)
+    drawBrokenLine(dash1Y);
+    breakdown.forEach((row, idx) => {
+      const ry = bdStartY + idx * bdRowH;
+      ctx.fillStyle = BLACK;
+      ctx.font = `${row.bold ? '700' : '400'} ${row.bold ? 29 : 27}px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.textAlign = 'left';
+      ctx.fillText(row.lbl, tL, ry);
+      ctx.textAlign = 'right';
+      ctx.fillText(row.val, tR, ry);
+    });
+    ctx.textAlign = 'left';
+
+    // 7. Broken Line 2 + 3/4-Width Recent History (starts PREVIOUS month, ALL CAPS, NO dots, NO ₱)
+    if (histRows > 0) {
+      drawBrokenLine(dash2Y);
+      history.forEach((hr, idx) => {
+        const ry = histStartY + idx * histRowH;
+        ctx.fillStyle = BLACK;
+        ctx.font = '400 26px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText(formatMonthLong(hr.billing_month).toUpperCase(), tL, ry);
+        ctx.textAlign = 'right';
+        ctx.fillText(fmtPlainNum(hr.ourPayable), tR, ry);
+      });
+      ctx.textAlign = 'left';
+    }
+
+    // 8. Broken Line + Centered Reminder Note
+    drawBrokenLine(dash4Y);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = BLACK;
+    remLines.forEach((line, idx) => {
+      ctx.font = `${idx === 0 ? '700' : '400'} ${idx === 0 ? 21 : 20}px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.fillText(line, midX, remStartY + idx * 32);
+    });
+
+    // 9. Real Code 128B Barcode centered at bottom
+    const bcModW = Math.min(3.6, (threeQW - 20) / bcBits.length);
+    const bcDrawW = bcBits.length * bcModW;
+    const bcX0 = (W - bcDrawW) / 2;
+    ctx.fillStyle = BLACK;
+    for (let i = 0; i < bcBits.length; i++) {
+      if (bcBits[i]) {
+        const x0 = Math.round(bcX0 + i * bcModW);
+        const x1 = Math.max(x0 + 1, Math.round(bcX0 + (i + 1) * bcModW));
+        ctx.fillRect(x0, bcTopY, x1 - x0, bcH);
+      }
+    }
+    ctx.font = '400 17px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(barcodeText, midX, bcLblY);
+    ctx.textAlign = 'left';
+
+    // 10. Ultra-subtle tiny ALL CAPS Footer right above serrated bottom
+    const genStr = new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }).toUpperCase();
+    ctx.fillStyle = FOOTER_GR;
+    ctx.font = '400 9.5px Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    ctx.fillText(`GENERATED: ${genStr}`, innerL, footerY);
+    ctx.textAlign = 'right';
+    ctx.fillText(`BILLING MONTH: ${formatMonthLong(billingMonthLabel).toUpperCase()}`, innerR, footerY);
+    ctx.textAlign = 'left';
+
+    canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.96);
+  });
+}
+
+async function openMainJpgReport(month) {
+  const m = month || state.selectedMonth;
+  const mainSum = getMainHouseMonthSummary(m);
+  if (!mainSum.hasMain) {
+    showToast('Enter OEDC Main Bill first');
+    return;
+  }
+  const blob = await generateMainHouseJpgBlob(m);
+  if (!blob) return;
+
+  currentJpgBlob = blob;
+  const mainName = state.mainHouseName || 'Main House';
+  currentJpgFilename = `RCEBS-${sanitizeFilePart(mainName)}-${m}.jpg`;
+
+  const img = document.getElementById('jpgPreviewImg');
+  if (img.dataset.objUrl) URL.revokeObjectURL(img.dataset.objUrl);
+  const url = URL.createObjectURL(blob);
+  img.src = url;
+  img.dataset.objUrl = url;
+
+  document.getElementById('jpgModalTitle').textContent = `${mainName} — ${formatMonthShort(m)}`;
+  document.getElementById('jpgModal').classList.add('open');
+}
+
+function openEditMainNameModal() {
+  const inp = document.getElementById('modalMainHouseInput');
+  if (inp) inp.value = state.mainHouseName || 'Main House';
+  document.getElementById('editMainNameModal').classList.add('open');
+  setTimeout(() => { if (inp) { inp.focus(); inp.select(); } }, 60);
+}
+
+function closeEditMainNameModal() {
+  document.getElementById('editMainNameModal').classList.remove('open');
+}
+
+document.getElementById('editMainNameModal').addEventListener('click', (e) => {
+  if (e.target.id === 'editMainNameModal') closeEditMainNameModal();
+});
+
+document.getElementById('editMainNameForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const inp = document.getElementById('modalMainHouseInput');
+  const mainName = (inp ? inp.value.trim() : '') || 'Main House';
+  await idbPut('system_settings', { setting_key: 'main_house_name', setting_value: mainName });
+  markDataModified();
+  closeEditMainNameModal();
+  await reloadState(state.selectedMonth);
+  showToast(`Main house renamed to ${mainName}`);
+});
+
+async function saveMainHouseNameFromHouseholds() {
+  const inp = document.getElementById('hhMainHouseName');
+  const mainName = (inp ? inp.value.trim() : '') || 'Main House';
+  await idbPut('system_settings', { setting_key: 'main_house_name', setting_value: mainName });
+  markDataModified();
+  await reloadState(state.selectedMonth);
+  showToast(`Main house renamed to ${mainName}`);
+}
+
+async function openJpgReport(recordId) {
+  const rec = state.billingRecords.find((r) => Number(r.id) === Number(recordId));
+  if (!rec) return;
+  const blob = await generateHouseholdJpgBlob(rec);
+  if (!blob) return;
+
+  currentJpgBlob = blob;
+  const hName = getHouseholdName(rec.household_id);
+  currentJpgFilename = `RCEBS-${sanitizeFilePart(hName)}-${rec.billing_month}.jpg`;
+
+  const img = document.getElementById('jpgPreviewImg');
+  if (img.dataset.objUrl) URL.revokeObjectURL(img.dataset.objUrl);
+  const url = URL.createObjectURL(blob);
+  img.src = url;
+  img.dataset.objUrl = url;
+
+  document.getElementById('jpgModalTitle').textContent = `${hName} — ${formatMonthShort(rec.billing_month)}`;
+  document.getElementById('jpgModal').classList.add('open');
+}
+
+function closeJpgModal() {
+  document.getElementById('jpgModal').classList.remove('open');
+}
+
+function triggerBlobDownload(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
+document.getElementById('btnDownloadJpg').addEventListener('click', () => {
+  if (!currentJpgBlob) return;
+  triggerBlobDownload(currentJpgBlob, currentJpgFilename);
+  showToast('JPG downloaded');
+});
+
+document.getElementById('btnShareJpg').addEventListener('click', async () => {
+  if (!currentJpgBlob) return;
+  try {
+    const file = new File([currentJpgBlob], currentJpgFilename, { type: 'image/jpeg' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({
+        title: currentJpgFilename.replace('.jpg', ''),
+        text: 'RCEBS Billing Receipt',
+        files: [file]
+      });
+      return;
+    }
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;
+  }
+  triggerBlobDownload(currentJpgBlob, currentJpgFilename);
+  showToast('JPG saved (share unavailable on this browser)');
+});
+
+document.getElementById('jpgModal').addEventListener('click', (e) => {
+  if (e.target.id === 'jpgModal') closeJpgModal();
+});
+
+async function downloadAllMonthJpgs() {
+  const m = state.selectedMonth;
+  const mainSum = getMainHouseMonthSummary(m);
+  const recs = state.billingRecords
+    .filter((r) => r.billing_month === m)
+    .sort((a, b) => getHouseholdName(a.household_id).localeCompare(getHouseholdName(b.household_id)));
+  const totalCount = recs.length + (mainSum.hasMain ? 1 : 0);
+  if (!totalCount) {
+    showToast('No billing records for this month');
+    return;
+  }
+  if (mainSum.hasMain) {
+    const mBlob = await generateMainHouseJpgBlob(m);
+    const mName = state.mainHouseName || 'Main House';
+    triggerBlobDownload(mBlob, `RCEBS-${sanitizeFilePart(mName)}-${m}.jpg`);
+    await new Promise((r) => setTimeout(r, 320));
+  }
+  for (let i = 0; i < recs.length; i++) {
+    const rec = recs[i];
+    const blob = await generateHouseholdJpgBlob(rec);
+    const fname = `RCEBS-${sanitizeFilePart(getHouseholdName(rec.household_id))}-${rec.billing_month}.jpg`;
+    triggerBlobDownload(blob, fname);
+    await new Promise((r) => setTimeout(r, 320));
+  }
+  showToast(`Downloaded ${totalCount} JPG receipt${totalCount > 1 ? 's' : ''}`);
+}
+
+// ── 5. SETTINGS, BACKUP (.txt) & RESTORE (.txt / .sql) ─────────────────────
+document.getElementById('rateForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const fare = parseFloat(document.getElementById('kwphFareInput').value);
+  const mainName = document.getElementById('mainHouseNameInput').value.trim() || 'Main House';
+  if (isNaN(fare) || fare < 0) return;
+  await Promise.all([
+    idbPut('system_settings', { setting_key: 'kwph_fare', setting_value: String(fare) }),
+    idbPut('system_settings', { setting_key: 'main_house_name', setting_value: mainName })
+  ]);
+  markDataModified();
+  await reloadState(state.selectedMonth);
+  showToast(`Saved: ${mainName} · ${fmtMoney(fare)}/kWh`);
+});
+
+document.querySelectorAll('#themeSwatches .swatch').forEach((btn) => {
+  btn.addEventListener('click', () => setThemeColor(btn.dataset.color, true));
+});
+document.getElementById('customThemeColor').addEventListener('input', (e) => setThemeColor(e.target.value, false));
+document.getElementById('customThemeColor').addEventListener('change', (e) => setThemeColor(e.target.value, true));
+
+async function updateStorageStats() {
+  const box = document.getElementById('storageStatsBox');
+  if (!box) return;
+  let quotaTxt = 'IndexedDB Active';
+  try {
+    if (navigator.storage && navigator.storage.estimate) {
+      const est = await navigator.storage.estimate();
+      const usedKb = ((est.usage || 0) / 1024).toFixed(1);
+      const quotaMb = ((est.quota || 0) / (1024 * 1024)).toFixed(0);
+      quotaTxt = `${usedKb} KB used · ${quotaMb} MB available`;
+    }
+  } catch (e) {}
+
+  const lastBkAt = Number(localStorage.getItem('rcebs_last_backup_at') || 0);
+  const lastModAt = Number(localStorage.getItem('rcebs_last_modified') || 0);
+  let bkLine = '<span class="accent-txt">No .txt backup exported yet</span>';
+  if (lastBkAt > 0) {
+    const dtStr = new Date(lastBkAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+    bkLine = lastModAt > lastBkAt
+      ? `Last backup: ${dtStr} · <span class="accent-txt">Unsaved changes</span>`
+      : `Last backup: <strong style="color:var(--text);">${dtStr}</strong>`;
+  }
+
+  const mbCount = Object.keys(state.mainBills).length;
+  box.innerHTML = `<strong>${state.households.length}</strong> households · <strong>${state.billingRecords.length}</strong> bills · <strong>${mbCount}</strong> OEDC bills<br>${quotaTxt}<br>${bkLine}`;
+}
+
+async function exportBackupTxt() {
+  const [households, billing_records, main_bills, system_settings] = await Promise.all([
+    idbGetAll('households'),
+    idbGetAll('billing_records'),
+    idbGetAll('main_bills'),
+    idbGetAll('system_settings')
+  ]);
+
+  const payload = {
+    format: 'RCEBS_PWA_BACKUP_V3',
+    app_version: window.APP_VERSION || '2.3.0',
+    exported_at: nowTimestamp(),
+    households,
+    billing_records,
+    main_bills,
+    system_settings
+  };
+
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'text/plain;charset=utf-8' });
+  const today = new Date().toISOString().slice(0, 10);
+  triggerBlobDownload(blob, `rcebs-backup-${today}.txt`);
+  try { localStorage.setItem('rcebs_last_backup_at', String(Date.now())); } catch (e) {}
+  updateStorageStats();
+  showToast('Backup (.txt) downloaded');
+}
+
+function parseSqlDumpToBackup(sqlText) {
+  const result = { households: [], billing_records: [], main_bills: [], system_settings: [] };
+  const wanted = new Set(['households', 'billing_records', 'main_bills', 'system_settings']);
+  const insertRe = /INSERT\s+INTO\s+`?([a-zA-Z0-9_]+)`?\s*\(([^)]+)\)\s*VALUES\s*/gi;
+
+  let match;
+  while ((match = insertRe.exec(sqlText)) !== null) {
+    const table = match[1].toLowerCase();
+    if (!wanted.has(table)) continue;
+
+    const cols = match[2].split(',').map((c) => c.trim().replace(/^[`"]|[`"]$/g, ''));
+    let i = insertRe.lastIndex;
+    const n = sqlText.length;
+
+    while (i < n) {
+      while (i < n && /[\s,]/.test(sqlText[i])) i++;
+      if (i >= n || sqlText[i] === ';') break;
+      if (sqlText[i] !== '(') { i++; continue; }
+      i++;
+
+      const values = [];
+      while (i < n) {
+        while (i < n && /\s/.test(sqlText[i])) i++;
+        if (i >= n) break;
+
+        let val = null;
+        if (sqlText[i] === "'") {
+          i++;
+          let s = '';
+          while (i < n) {
+            const ch = sqlText[i];
+            if (ch === '\\' && i + 1 < n) {
+              const nx = sqlText[i + 1];
+              s += nx === 'n' ? '\n' : nx === 'r' ? '\r' : nx === 't' ? '\t' : nx;
+              i += 2;
+            } else if (ch === "'" && sqlText[i + 1] === "'") {
+              s += "'";
+              i += 2;
+            } else if (ch === "'") {
+              i++;
+              break;
+            } else {
+              s += ch;
+              i++;
+            }
+          }
+          val = s;
+        } else {
+          let raw = '';
+          while (i < n && sqlText[i] !== ',' && sqlText[i] !== ')') raw += sqlText[i++];
+          raw = raw.trim();
+          if (/^null$/i.test(raw)) val = null;
+          else if (/^-?\d+(\.\d+)?$/.test(raw)) val = Number(raw);
+          else val = raw;
+        }
+        values.push(val);
+
+        while (i < n && /\s/.test(sqlText[i])) i++;
+        if (sqlText[i] === ',') { i++; continue; }
+        if (sqlText[i] === ')') { i++; break; }
+      }
+
+      if (values.length === cols.length) {
+        const obj = {};
+        cols.forEach((col, idx) => { obj[col] = values[idx]; });
+        result[table].push(obj);
+      }
+    }
+  }
+  return result;
+}
+
+document.getElementById('restoreFileInput').addEventListener('change', async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+
+  try {
+    const raw = (await file.text()).trim();
+    let parsed = null;
+    let sourceLabel = '';
+
+    if (raw.startsWith('{')) {
+      try {
+        const j = JSON.parse(raw);
+        if (j && (Array.isArray(j.households) || Array.isArray(j.billing_records))) {
+          parsed = {
+            households: j.households || [],
+            billing_records: j.billing_records || [],
+            main_bills: j.main_bills || [],
+            system_settings: j.system_settings || []
+          };
+          sourceLabel = 'RCEBS .txt Backup';
+        }
+      } catch (err) {}
+    }
+
+    if (!parsed && /INSERT\s+INTO/i.test(raw)) {
+      parsed = parseSqlDumpToBackup(raw);
+      sourceLabel = 'MySQL .sql Dump';
+    }
+
+    if (!parsed || (!parsed.households.length && !parsed.billing_records.length && !parsed.main_bills.length)) {
+      await openConfirm({
+        title: 'Unrecognized File',
+        bodyHtml: 'Please choose a valid RCEBS <strong>.txt</strong> backup or MySQL <strong>.sql</strong> export.',
+        okText: 'OK',
+        hideCancel: true
+      });
+      return;
+    }
+
+    const fareRec = (parsed.system_settings || []).find((s) => s.setting_key === 'kwph_fare');
+    const fareTxt = fareRec ? `${fmtMoney(parseFloat(fareRec.setting_value))}/kWh` : 'Default (₱13.50/kWh)';
+
+    const ok = await openConfirm({
+      title: `Restore from ${sourceLabel}?`,
+      bodyHtml: `
+        <div style="display:flex; flex-direction:column; gap:4px; margin-bottom:8px;">
+          <div>Households: <strong style="color:var(--text);">${parsed.households.length}</strong></div>
+          <div>Billing Records: <strong style="color:var(--text);">${parsed.billing_records.length}</strong></div>
+          <div>OEDC Main Bills: <strong style="color:var(--text);">${parsed.main_bills.length}</strong></div>
+          <div>Electricity Rate: <strong class="accent-txt">${fareTxt}</strong></div>
+        </div>
+        <div class="muted-txt">This will replace your current local IndexedDB data.</div>`,
+      okText: 'Restore Data'
+    });
+    if (!ok) return;
+
+    await idbReplaceAll(parsed);
+    const latestMonth = (parsed.billing_records || [])
+      .map((r) => r.billing_month)
+      .filter(Boolean)
+      .sort((a, b) => b.localeCompare(a))[0];
+
+    await reloadState(latestMonth || getCurrentMonthStr());
+    showToast(`Restored ${parsed.households.length} households & ${parsed.billing_records.length} bills`);
+  } catch (err) {
+    await openConfirm({
+      title: 'Restore Failed',
+      bodyHtml: escHtml(err && err.message ? err.message : String(err)),
+      okText: 'OK',
+      hideCancel: true
+    });
+  }
+});
+
+async function confirmClearAllData() {
+  const ok = await openConfirm({
+    title: 'Clear All Local Data?',
+    bodyHtml: 'Export a <strong>.txt</strong> backup first if you want to keep your records. This empties all households, billing records, and main bills.',
+    okText: 'Clear Everything'
+  });
+  if (!ok) return;
+  await idbReplaceAll({
+    households: [],
+    billing_records: [],
+    main_bills: [],
+    system_settings: [
+      { setting_key: 'kwph_fare', setting_value: '13.5' },
+      { setting_key: 'theme_color', setting_value: state.themeColor || '#f5f6f8' },
+      { setting_key: 'main_house_name', setting_value: state.mainHouseName || 'Main House' }
+    ]
+  });
+  markDataModified();
+  await reloadState(getCurrentMonthStr());
+  showToast('Local data cleared');
+}
+
+// ── Online Pill & Cache-Busting Update ─────────────────────────────────────
+function syncOnlinePill() {
+  const pill = document.getElementById('netStatusPill');
+  if (!pill) return;
+  if (navigator.onLine) {
+    pill.textContent = 'Online';
+    pill.className = 'pill pill-paid';
+  } else {
+    pill.textContent = 'Offline Mode';
+    pill.className = 'pill pill-pending';
+  }
+}
+
+async function checkAndUpdateApp() {
+  const statusEl = document.getElementById('settingsUpdateStatus');
+  const btn = document.getElementById('btnCheckUpdate');
+  btn.disabled = true;
+  statusEl.textContent = 'Checking latest version...';
+
+  try {
+    const res = await fetch('./version.js?t=' + Date.now(), { cache: 'no-store' });
+    if (!res.ok) throw new Error('Offline');
+    const txt = await res.text();
+    const m = /APP_VERSION\s*=\s*['"]([^'"]+)['"]/.exec(txt);
+    const latest = m ? m[1] : null;
+    const current = window.APP_VERSION || '2.3.0';
+
+    statusEl.innerHTML = (latest && latest !== current)
+      ? `<span class="accent-txt">New version v${escHtml(latest)} found! Updating...</span>`
+      : `Up to date (<strong style="color:var(--text);">v${escHtml(current)}</strong>). Refreshing cache...`;
+
+    if ('caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg) {
+        await reg.update().catch(() => {});
+        if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      }
+    }
+    setTimeout(() => location.reload(), 450);
+  } catch (e) {
+    statusEl.textContent = 'Currently offline — running cached standalone version safely.';
+    btn.disabled = false;
+  }
+}
+
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (document.getElementById('sec-analytics').classList.contains('active')) renderAnalytics();
+  }, 120);
+});
+window.addEventListener('online', syncOnlinePill);
+window.addEventListener('offline', syncOnlinePill);
+
+// ── Boot ───────────────────────────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', async () => {
+  const ver = window.APP_VERSION || '2.3.0';
+  document.getElementById('settingsAppVer').textContent = 'v' + ver;
+  document.getElementById('billingMonthInput').value = getCurrentMonthStr();
+  syncOnlinePill();
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).catch(() => {});
+  }
+  try {
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+  } catch (e) {}
+
+  try {
+    db = await openDatabase();
+    await reloadState();
+  } catch (err) {
+    openConfirm({
+      title: 'Storage Error',
+      bodyHtml: 'Could not open local IndexedDB storage: ' + escHtml(err && err.message ? err.message : String(err)),
+      okText: 'OK',
+      hideCancel: true
+    });
+  }
+});
+</script>
+</body>
+</html>

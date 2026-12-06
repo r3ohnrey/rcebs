@@ -1637,13 +1637,13 @@
           <span class="qa-circle">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </span>
-          <span class="qa-lbl">All JPGs</span>
+          <span class="qa-lbl" style="text-align:center; line-height:1.15;">Save All JPG</span>
         </button>
-        <button type="button" class="qa-btn" onclick="exportMonthReceiptsPdf()">
+        <button type="button" class="qa-btn" onclick="downloadAllMonthBorderlessJpgs()">
           <span class="qa-circle">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
           </span>
-          <span class="qa-lbl">Export PDF</span>
+          <span class="qa-lbl" style="text-align:center; line-height:1.15;">Save All Borderless</span>
         </button>
       </div>
     </div>
@@ -2026,10 +2026,15 @@
       <img id="jpgPreviewImg" alt="Household Billing Receipt" />
     </div>
     <div style="display:flex; gap:8px; justify-content:center;">
-      <button type="button" id="btnDownloadJpg" class="btn btn-solid btn-icon-lg" style="flex:1; border-radius:12px;" title="Download JPG" aria-label="Download JPG">
+      <button type="button" id="btnDownloadJpg" class="btn btn-solid" style="flex:1; border-radius:12px;" title="Save JPG" aria-label="Save JPG">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        Save JPG
       </button>
-      <button type="button" id="btnShareJpg" class="btn btn-outline btn-icon-lg" style="width:52px; border-radius:12px;" title="Share JPG" aria-label="Share JPG">
+      <button type="button" id="btnDownloadBorderless" class="btn btn-outline" style="flex:1; border-radius:12px;" title="Save Borderless" aria-label="Save Borderless">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        Save Borderless
+      </button>
+      <button type="button" id="btnShareJpg" class="btn btn-outline btn-icon-lg" style="width:44px; height:38px; border-radius:12px;" title="Share JPG" aria-label="Share JPG">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>
       </button>
     </div>
@@ -2090,6 +2095,7 @@ let state = {
 
 let currentJpgBlob = null;
 let currentJpgFilename = 'rcebs-receipt.jpg';
+let currentReceiptData = null;
 let toastTimer = null;
 let bgImageCache = null;
 
@@ -4723,6 +4729,7 @@ async function openMainJpgReport(month) {
   if (!blob) return;
 
   currentJpgBlob = blob;
+  currentReceiptData = buildMainHouseReceiptData(m);
   const mainName = state.mainHouseName || 'Main House';
   currentJpgFilename = `${(state.branding || DEFAULT_BRANDING).short}-${sanitizeFilePart(mainName)}-${m}.jpg`;
 
@@ -4778,6 +4785,7 @@ async function openJpgReport(recordId) {
   if (!blob) return;
 
   currentJpgBlob = blob;
+  currentReceiptData = buildHouseholdReceiptData(rec);
   const hName = getHouseholdName(rec.household_id);
   currentJpgFilename = `${(state.branding || DEFAULT_BRANDING).short}-${sanitizeFilePart(hName)}-${rec.billing_month}.jpg`;
 
@@ -4810,6 +4818,14 @@ document.getElementById('btnDownloadJpg').addEventListener('click', () => {
   if (!currentJpgBlob) return;
   triggerBlobDownload(currentJpgBlob, currentJpgFilename);
   showToast('JPG downloaded');
+});
+
+document.getElementById('btnDownloadBorderless').addEventListener('click', async () => {
+  if (!currentReceiptData) return;
+  const blob = await generateBorderlessJpgBlob(currentReceiptData);
+  if (!blob) return;
+  triggerBlobDownload(blob, `${currentReceiptData.fileName}-borderless.jpg`);
+  showToast('Borderless JPG downloaded');
 });
 
 document.getElementById('btnShareJpg').addEventListener('click', async () => {
@@ -4866,8 +4882,7 @@ async function downloadAllMonthJpgs() {
   showToast(`Downloaded ${totalCount} JPG receipt${totalCount > 1 ? 's' : ''}`);
 }
 
-// ── 4b. 58mm THERMAL PDF EXPORT (100% offline, exact JPG layout without rcebs_v1.jpg) ──
-// Receipt jobs for the selected month (main house first, then households)
+// ── 4b. BORDERLESS THERMAL JPG EXPORT (zero side margins, larger bold fonts) ──
 function buildMonthReceiptJobs(m) {
   const jobs = [];
   const mainSum = getMainHouseMonthSummary(m);
@@ -4885,99 +4900,348 @@ function buildMonthReceiptJobs(m) {
   return jobs;
 }
 
-// Renders the exact JPG receipt layout on pure white paper (no rcebs_v1.jpg background) for 58mm thermal printing
-function renderThermalReceiptCanvas(job) {
-  return renderReceiptCanvas({
-    ...job,
-    bgImg: null,
-    thermalPdf: true
+function renderBorderlessReceiptCanvas({
+  householdName,
+  billingMonth,
+  payableLabel,
+  payableAmount,
+  qrText,
+  barcodeText,
+  breakdownRows,
+  historyRows,
+  waterAmount
+}) {
+  const W = 1000;
+  const L = 0;
+  const R = W;
+  const midX = W / 2;
+  const BLACK = '#000000';
+  const FONT = 'Poppins, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+
+  const qrMat = generateQrMatrix(qrText);
+  const qrSz = qrMat.length;
+  const qrQuiet = 2;
+  const qrMod = Math.max(4, Math.floor(250 / (qrSz + qrQuiet * 2)));
+  const qrPx = (qrSz + qrQuiet * 2) * qrMod;
+  const bcBits = encodeCode128B(barcodeText);
+
+  const BR = state.branding || DEFAULT_BRANDING;
+  const subTitle = BR.sub || DEFAULT_BRANDING.sub;
+  const headerSubLines = [BR.addr1, BR.addr2, BR.contact]
+    .map((s) => String(s || '').trim())
+    .filter(Boolean);
+
+  const billingMonthLabel = getPrevMonthStr(billingMonth);
+  const hasBreakdown = Array.isArray(breakdownRows) && breakdownRows.length > 0;
+  const hasHistory = Array.isArray(historyRows) && historyRows.length > 0;
+  const hasWater = Number(waterAmount) > 0;
+
+  // Word-wrap reminder lines cleanly across full width at large readable font size
+  const mCanvas = document.createElement('canvas');
+  const mCtx = mCanvas.getContext('2d');
+  const rawRemLines = String(BR.note || DEFAULT_BRANDING.note)
+    .split('\n')
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (!rawRemLines.length) rawRemLines.push(' ');
+
+  const remLines = [];
+  rawRemLines.forEach((rawLine, rawIdx) => {
+    const isBold = rawIdx === 0;
+    const fontStr = `${isBold ? '800' : '700'} ${isBold ? 30 : 28}px ${FONT}`;
+    mCtx.font = fontStr;
+    const words = rawLine.split(/\s+/);
+    let cur = '';
+    words.forEach((w) => {
+      const test = cur ? `${cur} ${w}` : w;
+      if (cur && mCtx.measureText(test).width > W) {
+        remLines.push({ text: cur, font: fontStr });
+        cur = w;
+      } else {
+        cur = test;
+      }
+    });
+    if (cur) remLines.push({ text: cur, font: fontStr });
   });
-}
 
-// Minimal PDF writer: embeds crisp JPEGs as DCTDecode image XObjects, one 58mm page per receipt
-async function canvasToJpegBytes(canvas, q) {
-  const blob = await new Promise((r) => canvas.toBlob(r, 'image/jpeg', q));
-  return new Uint8Array(await blob.arrayBuffer());
-}
-
-function buildPdfFromJpegs(pages) {
-  const enc = new TextEncoder();
-  const chunks = [];
-  let offset = 0;
-  const offsets = {};
-  const push = (data) => {
-    const u8 = typeof data === 'string' ? enc.encode(data) : data;
-    chunks.push(u8);
-    offset += u8.length;
-  };
-  const startObj = (n) => { offsets[n] = offset; push(`${n} 0 obj\n`); };
-  const endObj = () => push('endobj\n');
-
-  const MM_TO_PT = 72 / 25.4;
-  const pageW = 58 * MM_TO_PT;   // 164.41pt = exact 58mm thermal roll width
-  const meta = pages.map((p) => ({
-    ...p,
-    wPt: pageW,
-    hPt: pageW * p.h / p.w
-  }));
-
-  push('%PDF-1.4\n');
-  push(new Uint8Array([0x25, 0xE2, 0xE3, 0xCF, 0xD3, 0x0A]));
-  const n = meta.length;
-  startObj(1); push('<< /Type /Catalog /Pages 2 0 R >>\n'); endObj();
-  const kids = meta.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
-  startObj(2); push(`<< /Type /Pages /Kids [${kids}] /Count ${n} >>\n`); endObj();
-
-  meta.forEach((p, i) => {
-    const pid = 3 + i * 3, cid = 4 + i * 3, iid = 5 + i * 3;
-    const wStr = p.wPt.toFixed(2);
-    const hStr = p.hPt.toFixed(2);
-    startObj(pid);
-    push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${wStr} ${hStr}] /CropBox [0 0 ${wStr} ${hStr}] /Contents ${cid} 0 R /Resources << /XObject << /Im0 ${iid} 0 R >> /ProcSet [/PDF /ImageC] >> >>\n`);
-    endObj();
-    const cs = `q ${wStr} 0 0 ${hStr} 0 0 cm /Im0 Do Q\n`;
-    startObj(cid); push(`<< /Length ${cs.length} >>\nstream\n${cs}endstream\n`); endObj();
-    startObj(iid);
-    push(`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`);
-    push(p.bytes);
-    push('\nendstream\n');
-    endObj();
+  // Vertical layout calculation
+  let y = 12;
+  const titleY = y + 86;
+  y = titleY + 48;
+  const subY = y;
+  y += 14;
+  const addrYs = [];
+  headerSubLines.forEach(() => {
+    y += 38;
+    addrYs.push(y);
   });
 
-  const xrefStart = offset;
-  const count = 3 + n * 3;
-  let xref = `xref\n0 ${count}\n0000000000 65535 f \n`;
-  for (let i = 1; i < count; i++) {
-    xref += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+  y += 26;
+  const headerDivY = y;
+
+  y += 42;
+  const hhLblY = y;
+  y += 64;
+  const hhValY = y;
+
+  y += 24;
+  const heroY = y;
+  const heroH = Math.max(268, qrPx + 36);
+  y = heroY + heroH;
+
+  const V_PAD = 36;
+  const HALF_BD = 17;
+  const HALF_HIST = 15;
+  const bdRowH = 66;
+  const histRowH = 60;
+
+  let dash1Y = 0, bdStartY = 0;
+  let dash2Y = 0, histStartY = 0;
+  let dash3Y = 0, waterY = 0;
+
+  if (hasBreakdown) {
+    dash1Y = y + V_PAD;
+    bdStartY = dash1Y + V_PAD + HALF_BD;
+    const bdLastY = bdStartY + (breakdownRows.length - 1) * bdRowH;
+    y = bdLastY + HALF_BD;
   }
-  push(xref);
-  push(`trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF\n`);
 
-  return new Blob(chunks, { type: 'application/pdf' });
+  if (hasHistory) {
+    dash2Y = y + V_PAD;
+    histStartY = dash2Y + V_PAD + HALF_HIST;
+    const histLastY = histStartY + (historyRows.length - 1) * histRowH;
+    y = histLastY + HALF_HIST;
+  }
+
+  if (hasWater) {
+    dash3Y = y + V_PAD;
+    waterY = dash3Y + V_PAD + HALF_BD;
+    y = waterY + HALF_BD;
+  }
+
+  const dash4Y = y + V_PAD;
+  const remLineH = 42;
+  const remStartY = dash4Y + V_PAD + 14;
+  const remLastY = remStartY + (remLines.length - 1) * remLineH;
+  const remBottomY = remLastY + 14;
+
+  const bcTopY = remBottomY + 34;
+  const bcH = 104;
+  const bcLblY = bcTopY + bcH + 34;
+  const footerY = bcLblY + 46;
+  const H = footerY + 18;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
+
+  const fitCenterText = (text, weight, startSize, minSize, yPos) => {
+    let fs = startSize;
+    while (fs > minSize) {
+      ctx.font = `${weight} ${fs}px ${FONT}`;
+      if (ctx.measureText(text).width <= W) break;
+      fs -= 2;
+    }
+    ctx.textAlign = 'center';
+    ctx.fillText(text, midX, yPos);
+  };
+
+  // Pure white paper background
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = BLACK;
+  ctx.textBaseline = 'alphabetic';
+
+  const drawBrokenLine = (yPos) => {
+    const count = 24;
+    const dashW = 24;
+    const gapW = (W - count * dashW) / (count - 1);
+    const dashH = 5;
+    ctx.fillStyle = BLACK;
+    for (let i = 0; i < count; i++) {
+      ctx.fillRect(i * (dashW + gapW), yPos - dashH / 2, dashW, dashH);
+    }
+  };
+
+  // 1. Header
+  fitCenterText(BR.short || DEFAULT_BRANDING.short, 900, 108, 64, titleY);
+  fitCenterText(subTitle, 800, 36, 22, subY);
+  headerSubLines.forEach((line, idx) => {
+    fitCenterText(line, 700, 30, 20, addrYs[idx]);
+  });
+
+  ctx.strokeStyle = BLACK;
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.moveTo(L, headerDivY);
+  ctx.lineTo(R, headerDivY);
+  ctx.stroke();
+
+  // 2. Household & Billing Date (flush left & right)
+  ctx.textAlign = 'left';
+  ctx.font = `800 28px ${FONT}`;
+  ctx.fillText('HOUSEHOLD', L, hhLblY);
+  ctx.textAlign = 'right';
+  ctx.fillText('BILLING DATE', R, hhLblY);
+  ctx.textAlign = 'left';
+
+  let hhFs = 58;
+  const hhUpper = String(householdName || '').toUpperCase();
+  const bdUpper = formatMonthLong(billingMonth).toUpperCase();
+  while (hhFs > 32) {
+    ctx.font = `900 ${hhFs}px ${FONT}`;
+    if (ctx.measureText(hhUpper).width + ctx.measureText(bdUpper).width <= W - 24) break;
+    hhFs -= 2;
+  }
+  ctx.fillText(hhUpper, L, hhValY);
+  ctx.textAlign = 'right';
+  ctx.fillText(bdUpper, R, hhValY);
+  ctx.textAlign = 'left';
+
+  // 3. Amount Payable Box (full width + QR)
+  roundRectPath(ctx, 3, heroY, W - 6, heroH, 20);
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = BLACK;
+  ctx.stroke();
+
+  ctx.fillStyle = BLACK;
+  ctx.font = `800 32px ${FONT}`;
+  ctx.fillText(payableLabel, 24, heroY + 62);
+
+  const amtText = fmtMoney(payableAmount);
+  const maxAmtW = W - qrPx - 64;
+  let amtFs = 114;
+  while (amtFs > 54) {
+    ctx.font = `900 ${amtFs}px ${FONT}`;
+    if (ctx.measureText(amtText).width <= maxAmtW) break;
+    amtFs -= 4;
+  }
+  ctx.fillText(amtText, 24, heroY + Math.round(heroH * 0.72));
+
+  const qrX0 = W - qrPx - 14;
+  const qrY0 = heroY + Math.round((heroH - qrPx) / 2);
+  ctx.fillStyle = BLACK;
+  for (let r = 0; r < qrSz; r++) {
+    for (let c = 0; c < qrSz; c++) {
+      if (qrMat[r][c]) {
+        ctx.fillRect(qrX0 + (c + qrQuiet) * qrMod, qrY0 + (r + qrQuiet) * qrMod, qrMod, qrMod);
+      }
+    }
+  }
+
+  ctx.textBaseline = 'middle';
+
+  // 4. Breakdown (flush edge-to-edge, zero margin/padding, large bold text)
+  if (hasBreakdown) {
+    drawBrokenLine(dash1Y);
+    breakdownRows.forEach((row, idx) => {
+      const ry = bdStartY + idx * bdRowH;
+      ctx.fillStyle = BLACK;
+      ctx.font = `${row.bold ? '900 46px' : '700 42px'} ${FONT}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(row.lbl, L, ry);
+      ctx.textAlign = 'right';
+      ctx.fillText(row.val, R, ry);
+    });
+    ctx.textAlign = 'left';
+  }
+
+  // 5. History (flush edge-to-edge, zero margin/padding, large bold text)
+  if (hasHistory) {
+    drawBrokenLine(dash2Y);
+    historyRows.forEach((hr, idx) => {
+      const ry = histStartY + idx * histRowH;
+      ctx.fillStyle = BLACK;
+      ctx.font = `700 38px ${FONT}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(hr.lbl, L, ry);
+      ctx.textAlign = 'right';
+      ctx.fillText(hr.val, R, ry);
+    });
+    ctx.textAlign = 'left';
+  }
+
+  // 6. Water Bill (flush edge-to-edge)
+  if (hasWater) {
+    drawBrokenLine(dash3Y);
+    ctx.fillStyle = BLACK;
+    ctx.font = `800 42px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText('WATER BILL', L, waterY);
+    ctx.textAlign = 'right';
+    ctx.fillText(fmtPlainNum(waterAmount), R, waterY);
+    ctx.textAlign = 'left';
+  }
+
+  // 7. Reminder Note
+  drawBrokenLine(dash4Y);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = BLACK;
+  remLines.forEach((line, idx) => {
+    ctx.font = line.font;
+    ctx.fillText(line.text, midX, remStartY + idx * remLineH);
+  });
+
+  ctx.textBaseline = 'alphabetic';
+
+  // 8. Code 128B Barcode (full width)
+  const bcModW = Math.min(4.8, W / bcBits.length);
+  const bcDrawW = bcBits.length * bcModW;
+  const bcX0 = (W - bcDrawW) / 2;
+  ctx.fillStyle = BLACK;
+  for (let i = 0; i < bcBits.length; i++) {
+    if (bcBits[i]) {
+      const x0 = Math.round(bcX0 + i * bcModW);
+      const x1 = Math.max(x0 + 1, Math.round(bcX0 + (i + 1) * bcModW));
+      ctx.fillRect(x0, bcTopY, x1 - x0, bcH);
+    }
+  }
+  ctx.textAlign = 'center';
+  ctx.font = `700 28px ${FONT}`;
+  ctx.fillText(barcodeText, midX, bcLblY);
+
+  // 9. Footer (flush edge-to-edge)
+  const genStr = `GENERATED: ${new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }).toUpperCase()}`;
+  const bmStr = `BILLING MONTH: ${formatMonthLong(billingMonthLabel).toUpperCase()}`;
+  let ftFs = 22;
+  while (ftFs > 14) {
+    ctx.font = `700 ${ftFs}px ${FONT}`;
+    if (ctx.measureText(genStr).width + ctx.measureText(bmStr).width <= W - 16) break;
+    ftFs -= 1;
+  }
+  ctx.textAlign = 'left';
+  ctx.fillText(genStr, L, footerY);
+  ctx.textAlign = 'right';
+  ctx.fillText(bmStr, R, footerY);
+  ctx.textAlign = 'left';
+
+  return canvas;
 }
 
-async function exportMonthReceiptsPdf() {
+function generateBorderlessJpgBlob(data) {
+  return new Promise((resolve) => {
+    const canvas = renderBorderlessReceiptCanvas(data);
+    canvas.toBlob((blob) => resolve(blob), 'image/jpeg', 0.98);
+  });
+}
+
+async function downloadAllMonthBorderlessJpgs() {
   const m = state.selectedMonth;
   const jobs = buildMonthReceiptJobs(m);
   if (!jobs.length) {
     showToast('No billing records for this month');
     return;
   }
-  try {
-    showToast(`Building PDF (${jobs.length} receipts)...`);
-    const pages = [];
-    for (const job of jobs) {
-      const canvas = renderThermalReceiptCanvas(job);
-      const bytes = await canvasToJpegBytes(canvas, 0.98);
-      pages.push({ w: canvas.width, h: canvas.height, bytes });
-      await new Promise((r) => setTimeout(r, 30));
+  for (let i = 0; i < jobs.length; i++) {
+    const job = jobs[i];
+    const blob = await generateBorderlessJpgBlob(job);
+    if (blob) {
+      triggerBlobDownload(blob, `${job.fileName}-borderless.jpg`);
     }
-    const pdfBlob = buildPdfFromJpegs(pages);
-    triggerBlobDownload(pdfBlob, `${(state.branding || DEFAULT_BRANDING).short}-receipts-58mm-${m}.pdf`);
-    showToast(`PDF exported (${jobs.length} receipts, 58mm)`);
-  } catch (err) {
-    showToast('PDF export failed: ' + (err && err.message ? err.message : 'Error'));
+    await new Promise((r) => setTimeout(r, 320));
   }
+  showToast(`Downloaded ${jobs.length} borderless JPG${jobs.length > 1 ? 's' : ''}`);
 }
 
 // ── 5. SETTINGS, ENCRYPTED BACKUP (.txt) & PIN-GATED RESTORE ───────────────
